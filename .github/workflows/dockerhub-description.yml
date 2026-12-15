@@ -1,0 +1,47 @@
+name: Docker Hub description
+
+# Sinkronkan overview repository Docker Hub dari docs/dockerhub-overview.md.
+# Terpisah dari ci.yml: CI mengabaikan perubahan docs/** dan *.md, workflow ini justru hanya jalan untuk itu.
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - docs/dockerhub-overview.md
+      - .github/workflows/dockerhub-description.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dockerhub-description
+  cancel-in-progress: true
+
+jobs:
+  update:
+    name: Update overview Docker Hub
+    runs-on: ubuntu-latest
+    env:
+      DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME || 'hendisantika' }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cek token
+        run: |
+          if [[ -z "$DOCKERHUB_TOKEN" ]]; then
+            echo "::error title=Docker Hub::secret DOCKERHUB_TOKEN belum diset (gh secret set DOCKERHUB_TOKEN)"
+            exit 1
+          fi
+          echo "REPOSITORY=${DOCKERHUB_USERNAME,,}/${GITHUB_REPOSITORY#*/}" >> "$GITHUB_ENV"
+
+      # Menurut dokumentasi action ini, Personal Access Token harus ber-scope Read, Write, Delete
+      # (lebih luas dari yang dibutuhkan untuk push image).
+      - name: Update overview & short description
+        uses: peter-evans/dockerhub-description@v5
+        with:
+          username: ${{ env.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: ${{ env.REPOSITORY }}
+          short-description: "Lab Spring Boot 4 + PostgreSQL/Flyway untuk belajar Kubernetes (Sesi 13). amd64/arm64"
+          readme-filepath: docs/dockerhub-overview.md
