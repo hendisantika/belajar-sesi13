@@ -1,0 +1,45 @@
+# =====================================================================
+# journal-service :8082 (in-memory, tanpa database)
+# Nilai lingkungan dari environment variable:
+#   lokal / IDE -> default di bawah
+#   Kubernetes  -> ConfigMap journal-config (envFrom) + Secret journal-secret (secretKeyRef)
+# =====================================================================
+server:
+  port: ${SERVER_PORT:8082}
+  shutdown: graceful                     # rolling update: selesaikan request berjalan sebelum Pod mati
+
+spring:
+  application:
+    name: journal-service
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+app:
+  version: ${APP_VERSION:dev}            # ConfigMap / build-arg image -> terlihat berubah saat rolling update
+  environment: ${APP_ENVIRONMENT:local}  # ConfigMap
+  api-key: ${APP_API_KEY:}               # Secret (jangan di-commit nilai produksi)
+  chaos-enabled: ${APP_CHAOS_ENABLED:false}
+
+# ---------------------------------------------------------------------
+# Probe Kubernetes (Actuator):
+#   /actuator/health/liveness  -> proses hidup?  gagal -> container di-restart
+#   /actuator/health/readiness -> siap terima traffic? gagal -> keluar dari endpoint Service
+# ---------------------------------------------------------------------
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true                    # aktif juga di luar Kubernetes (lokal / docker run)
+      show-details: always
+  info:
+    env:
+      enabled: true
+
+info:
+  app:
+    name: ${spring.application.name}
+    version: ${app.version}
