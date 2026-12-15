@@ -1,5 +1,10 @@
 # belajar-sesi13
 
+[![CI](https://github.com/hendisantika/belajar-sesi13/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hendisantika/belajar-sesi13/actions/workflows/ci.yml)
+[![Docker Image Version](https://img.shields.io/docker/v/hendisantika/belajar-sesi13?sort=date&logo=docker&label=docker%20hub)](https://hub.docker.com/r/hendisantika/belajar-sesi13/tags)
+[![Docker Image Size](https://img.shields.io/docker/image-size/hendisantika/belajar-sesi13/latest?logo=docker)](https://hub.docker.com/r/hendisantika/belajar-sesi13)
+[![Docker Pulls](https://img.shields.io/docker/pulls/hendisantika/belajar-sesi13?logo=docker)](https://hub.docker.com/r/hendisantika/belajar-sesi13)
+
 **Sesi 13 - Kubernetes, Messaging & Hybrid-Cloud Deployment** (Spring Boot Training, Modul 03)
 
 Versi belajar yang sengaja disederhanakan: **satu service (`journal-service`) + PostgreSQL**. Fokusnya
