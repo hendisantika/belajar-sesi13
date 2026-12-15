@@ -214,6 +214,8 @@ jobs:
 
       - name: Build image (tag = GitHub run number)
         run: |
+          # upload-artifact tidak membawa folder kosong (snapshot-dependencies kosong bila tanpa SNAPSHOT)
+          mkdir -p target/extracted/{dependencies,spring-boot-loader,snapshot-dependencies,application}
           IMAGE="docker.io/${DOCKERHUB_USERNAME}/${GITHUB_REPOSITORY#*/}"
           IMAGE="${IMAGE,,}"
           TAG="${GITHUB_RUN_NUMBER}"
