@@ -5,7 +5,7 @@
 set -euo pipefail
 NS=accounting
 POD=$(kubectl -n "$NS" get pod -l app=journal-service -o jsonpath='{.items[0].metadata.name}')
-call() { kubectl -n "$NS" exec "$POD" -- wget -qO- --post-data='' "http://127.0.0.1:8082/api/v1/chaos/$1"; echo; }
+call() { kubectl -n "$NS" exec "$POD" -c app -- wget -qO- --post-data='' "http://127.0.0.1:8082/api/v1/chaos/$1"; echo; }
 
 echo "== Pod target: $POD"
 echo "== 1) readiness -> REFUSING_TRAFFIC";  call readiness/refuse

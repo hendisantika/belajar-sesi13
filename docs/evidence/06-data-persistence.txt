@@ -1,0 +1,20 @@
+== PVC
+NAME              STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
+data-postgres-0   Bound    pvc-254797a2-4970-4bdf-a3b1-c7b817128491   2Gi        RWO            standard       <unset>                 107s
+== Jumlah jurnal sebelum restart: 3
+== Riwayat Flyway
+1.15122026.0930|create journal tables|t
+2.15122026.0931|insert sample journals|t
+== Hapus Pod postgres-0 (StatefulSet membuat ulang dengan nama & PVC yang sama)
+pod "postgres-0" deleted from accounting namespace
+Waiting for 1 pods to be ready...
+partitioned roll out complete: 1 new pods have been updated...
+pod/postgres-0 condition met
+== Jumlah jurnal setelah restart: 3
+JV-20261201-0001|Setoran modal awal|flyway-seed
+JV-20261205-0002|Bayar sewa kantor Desember|flyway-seed
+JV-20261215-0003|Pendapatan jasa (sebelum rolling update)|journal-service-7b56f5dd74-6rcnn
+== journal-service tetap melayani (readiness termasuk cek db)
+NAME                               READY   STATUS    RESTARTS   AGE
+journal-service-7b56f5dd74-h7pbr   1/1     Running   0          23s
+journal-service-7b56f5dd74-jlm6k   1/1     Running   0          30s

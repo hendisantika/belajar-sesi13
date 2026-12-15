@@ -1,21 +1,34 @@
 $ kubectl top pods
 NAME                               CPU(cores)   MEMORY(bytes)   
-journal-service-6c647468d9-jlqjt   194m         152Mi           
-journal-service-6c647468d9-t28hq   7m           161Mi           
+journal-service-7b56f5dd74-h7pbr   10m          260Mi           
+journal-service-7b56f5dd74-jlm6k   10m          247Mi           
+postgres-0                         4m           63Mi            
 
 $ kubectl get hpa
-NAME              REFERENCE                    TARGETS       MINPODS   MAXPODS   REPLICAS   AGE
-journal-service   Deployment/journal-service   cpu: 7%/70%   2         6         2          3m54s
+NAME              REFERENCE                    TARGETS        MINPODS   MAXPODS   REPLICAS   AGE
+journal-service   Deployment/journal-service   cpu: 10%/70%   2         6         2          3m43s
 
 $ kubectl scale deploy/journal-service --replicas=4
 deployment.apps/journal-service scaled
 Waiting for deployment "journal-service" rollout to finish: 2 of 4 updated replicas are available...
-Waiting for deployment "journal-service" rollout to finish: 3 of 4 updated replicas are available...
+Waiting for deployment spec update to be observed...
+Waiting for deployment "journal-service" rollout to finish: 2 of 4 updated replicas are available...
+Waiting for deployment "journal-service" rollout to finish: 2 of 4 updated replicas are available...
 deployment "journal-service" successfully rolled out
-NAME                               READY   STATUS    RESTARTS      AGE
-journal-service-6c647468d9-85fw4   1/1     Running   0             10s
-journal-service-6c647468d9-d9r8t   1/1     Running   0             10s
-journal-service-6c647468d9-jlqjt   1/1     Running   2 (29s ago)   2m49s
-journal-service-6c647468d9-t28hq   1/1     Running   0             2m56s
+NAME                               READY   STATUS        RESTARTS      AGE
+journal-service-7b56f5dd74-2jprv   0/1     Terminating   0             2s
+journal-service-7b56f5dd74-h7pbr   1/1     Running       1 (14s ago)   2m14s
+journal-service-7b56f5dd74-jlm6k   1/1     Running       0             2m21s
+journal-service-7b56f5dd74-z5r9z   0/1     Terminating   0             2s
 
-# HPA (minReplicas 2) menyesuaikan kembali saat CPU rendah; scale manual bersifat sementara
+# Pod tambahan langsung Terminating: HPA memegang kendali jumlah replika (CPU 10% < target 70%,
+# minReplicas 2), jadi `kubectl scale` dikembalikan ke 2. Untuk menambah replika secara permanen,
+# ubah minReplicas di k8s/journal-hpa.yaml lalu `kubectl apply`.
+
+$ kubectl get pods -l app=journal-service   (setelah Pod tambahan selesai berhenti)
+NAME                               READY   STATUS    RESTARTS      AGE
+journal-service-7b56f5dd74-h7pbr   1/1     Running   1 (34s ago)   2m34s
+journal-service-7b56f5dd74-jlm6k   1/1     Running   0             2m41s
+
+$ koneksi aplikasi ke PostgreSQL (tanpa koneksi psql ini; Hikari menahan 5 koneksi per Pod)
+10

@@ -1,18 +1,15 @@
-$ minikube ssh -- curl -s -H "Host: accounting.local" http://localhost/api/v1/info   (x4, lewat Ingress NGINX)
-{"app":"journal-service","version":"1.0","environment":"k8s-minikube","pod":"journal-service-6c647468d9-dl9t6","secretConfigured":true,"apiKeyMasked":"s3************","startedAt":"2026-12-15T02:10:30.587836627Z"}
-{"app":"journal-service","version":"1.0","environment":"k8s-minikube","pod":"journal-service-6c647468d9-dl9t6","secretConfigured":true,"apiKeyMasked":"s3************","startedAt":"2026-12-15T02:10:30.587836627Z"}
-{"app":"journal-service","version":"1.0","environment":"k8s-minikube","pod":"journal-service-6c647468d9-h9tqr","secretConfigured":true,"apiKeyMasked":"s3************","startedAt":"2026-12-15T02:10:30.511056044Z"}
-{"app":"journal-service","version":"1.0","environment":"k8s-minikube","pod":"journal-service-6c647468d9-dl9t6","secretConfigured":true,"apiKeyMasked":"s3************","startedAt":"2026-12-15T02:10:30.587836627Z"}
+$ POST /api/v1/journals lewat Ingress NGINX
+{"id":4,"number":"JV-20261215-0004","journalDate":"2026-12-15","description":"Bayar gaji Desember (via Ingress)","lines":[{"accountCode":"5101","debit":15000000,"credit":null},{"accountCode":"1101","debit":null,"credit":15000000}],"total":15000000,"postedAt":"2026-12-15T02:42:57.043843459Z","postedBy":"journal-service-7b56f5dd74-h7pbr"}
 
-$ ... /api/v1/journals
-[{"id":1,"number":"JV-20261201-0001","journalDate":"2026-12-01","description":"Setoran modal awal","lines":[{"accountCode":"1101","debit":50000000,"credit":null},{"accountCode":"3101","debit":null,"credit":50000000}],"total":50000000,"postedAt":"2026-12-15T02:10:30.601222836Z","postedBy":"journal-service-6c647468d9-h9tqr"},{"id":2,"number":"JV-20261205-0002","journalDate":"2026-12-05","description":"Bayar sewa kantor Desember","lines":[{"accountCode":"5102","debit":7500000,"credit":null},{"accountCode":"1101","debit":null,"credit":7500000}],"total":7500000,"postedAt":"2026-12-15T02:10:30.601298419Z","postedBy":"journal-service-6c647468d9-h9tqr"}]
+$ GET /api/v1/info + jumlah jurnal (x8): Pod berbeda, data sama karena berbagi PostgreSQL
+info dari journal-service-7b56f5dd74-h7pbr | jumlah jurnal = 4
+info dari journal-service-7b56f5dd74-jlm6k | jumlah jurnal = 4
+info dari journal-service-7b56f5dd74-h7pbr | jumlah jurnal = 4
+info dari journal-service-7b56f5dd74-h7pbr | jumlah jurnal = 4
+info dari journal-service-7b56f5dd74-jlm6k | jumlah jurnal = 4
+info dari journal-service-7b56f5dd74-h7pbr | jumlah jurnal = 4
+info dari journal-service-7b56f5dd74-jlm6k | jumlah jurnal = 4
+info dari journal-service-7b56f5dd74-jlm6k | jumlah jurnal = 4
 
-$ ... /actuator/health (tidak diekspos Ingress, harus 404)
-404
-
-$ kubectl top pods
-error: metrics not available yet
-
-$ kubectl get hpa
-NAME              REFERENCE                    TARGETS              MINPODS   MAXPODS   REPLICAS   AGE
-journal-service   Deployment/journal-service   cpu: <unknown>/70%   2         6         2          39s
+$ GET /actuator/health/readiness (dari dalam Pod, termasuk komponen db)
+{"components":{"db":{"details":{"database":"PostgreSQL","validationQuery":"isValid()"},"status":"UP"},"readinessState":{"status":"UP"}},"status":"UP"}

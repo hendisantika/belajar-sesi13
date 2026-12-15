@@ -1,33 +1,65 @@
 namespace/accounting unchanged
-ingress.networking.k8s.io/accounting created
-configmap/journal-config created
-secret/journal-secret created
-deployment.apps/journal-service created
-horizontalpodautoscaler.autoscaling/journal-service created
-service/journal-service created
-Waiting for deployment "journal-service" rollout to finish: 0 of 2 updated replicas are available...
+ingress.networking.k8s.io/accounting unchanged
+configmap/journal-config unchanged
+secret/journal-secret configured
+deployment.apps/journal-service unchanged
+horizontalpodautoscaler.autoscaling/journal-service unchanged
+service/journal-service unchanged
+secret/postgres-secret configured
+service/postgres unchanged
+statefulset.apps/postgres configured
+partitioned roll out complete: 1 new pods have been updated...
 Waiting for deployment "journal-service" rollout to finish: 1 of 2 updated replicas are available...
 deployment "journal-service" successfully rolled out
-NAME                              READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS   IMAGES                SELECTOR
-deployment.apps/journal-service   2/2     2            2           9s    app          journal-service:1.0   app=journal-service
+NAME                        READY   AGE     CONTAINERS   IMAGES
+statefulset.apps/postgres   1/1     2m12s   postgres     postgres:19-alpine3.24
 
-NAME                                         DESIRED   CURRENT   READY   AGE   CONTAINERS   IMAGES                SELECTOR
-replicaset.apps/journal-service-6c647468d9   2         2         2       9s    app          journal-service:1.0   app=journal-service,pod-template-hash=6c647468d9
+NAME                              READY   UP-TO-DATE   AVAILABLE   AGE     CONTAINERS   IMAGES                SELECTOR
+deployment.apps/journal-service   2/2     2            2           2m12s   app          journal-service:2.0   app=journal-service
 
-NAME                                   READY   STATUS    RESTARTS   AGE   IP           NODE       NOMINATED NODE   READINESS GATES
-pod/journal-service-6c647468d9-dl9t6   1/1     Running   0          9s    10.244.0.9   minikube   <none>           <none>
-pod/journal-service-6c647468d9-h9tqr   1/1     Running   0          9s    10.244.0.8   minikube   <none>           <none>
+NAME                                         DESIRED   CURRENT   READY   AGE     CONTAINERS   IMAGES                SELECTOR
+replicaset.apps/journal-service-774c44bcb9   0         0         0       71s     app          journal-service:2.1   app=journal-service,pod-template-hash=774c44bcb9
+replicaset.apps/journal-service-7b56f5dd74   2         2         2       2m12s   app          journal-service:2.0   app=journal-service,pod-template-hash=7b56f5dd74
 
-NAME                      TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)   AGE   SELECTOR
-service/journal-service   ClusterIP   10.99.152.180   <none>        80/TCP    9s    app=journal-service
+NAME                                   READY   STATUS    RESTARTS   AGE   IP            NODE       NOMINATED NODE   READINESS GATES
+pod/journal-service-7b56f5dd74-h7pbr   1/1     Running   0          41s   10.244.0.30   minikube   <none>           <none>
+pod/journal-service-7b56f5dd74-jlm6k   1/1     Running   0          48s   10.244.0.29   minikube   <none>           <none>
+pod/postgres-0                         1/1     Running   0          24s   10.244.0.31   minikube   <none>           <none>
+
+NAME                      TYPE        CLUSTER-IP       EXTERNAL-IP   PORT(S)    AGE     SELECTOR
+service/journal-service   ClusterIP   10.101.205.246   <none>        80/TCP     2m12s   app=journal-service
+service/postgres          ClusterIP   None             <none>        5432/TCP   2m12s   app=postgres
+
+NAME                                    STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE     VOLUMEMODE
+persistentvolumeclaim/data-postgres-0   Bound    pvc-254797a2-4970-4bdf-a3b1-c7b817128491   2Gi        RWO            standard       <unset>                 2m12s   Filesystem
 
 NAME                                                  REFERENCE                    TARGETS              MINPODS   MAXPODS   REPLICAS   AGE
-horizontalpodautoscaler.autoscaling/journal-service   Deployment/journal-service   cpu: <unknown>/70%   2         6         0          9s
+horizontalpodautoscaler.autoscaling/journal-service   Deployment/journal-service   cpu: <unknown>/70%   2         6         2          2m12s
 
-NAME                                   CLASS   HOSTS              ADDRESS   PORTS   AGE
-ingress.networking.k8s.io/accounting   nginx   accounting.local             80      9s
+NAME                                   CLASS   HOSTS              ADDRESS        PORTS   AGE
+ingress.networking.k8s.io/accounting   nginx   accounting.local   192.168.49.2   80      2m12s
+NAME                    ADDRESSTYPE   PORTS   ENDPOINTS                 AGE
+journal-service-999ph   IPv4          8082    10.244.0.29,10.244.0.30   2m12s
+== logs pod/journal-service-7b56f5dd74-h7pbr (initContainer + Flyway)
+postgres:5432 - accepting connections
+Schema "public" is up to date. No migration necessary.
+Started JournalServiceApplication in 5.265 seconds (process running for 5.516)
+== logs pod/journal-service-7b56f5dd74-jlm6k (initContainer + Flyway)
+postgres:5432 - accepting connections
+Schema "public" is up to date. No migration necessary.
+Started JournalServiceApplication in 5.369 seconds (process running for 5.635)
 
-
-
-NAME                    ADDRESSTYPE   PORTS   ENDPOINTS               AGE
-journal-service-vsp8j   IPv4          8082    10.244.0.9,10.244.0.8   17s
+== Deploy pertama (namespace baru, database kosong): dua replika start bersamaan,
+== satu Pod menjalankan migrasi, Pod lain melihat skema sudah terbaru (Flyway memakai lock di database)
+== pod/journal-service-7b56f5dd74-442l9
+menunggu postgres
+postgres:5432 - accepting connections
+Migrating schema "public" to version "1.15122026.0930 - create journal tables"
+Migrating schema "public" to version "2.15122026.0931 - insert sample journals"
+Successfully applied 2 migrations to schema "public", now at version v2.15122026.0931 (execution time 00:00.017s)
+Started JournalServiceApplication in 11.205 seconds (process running for 11.795)
+== pod/journal-service-7b56f5dd74-6rcnn
+menunggu postgres
+postgres:5432 - accepting connections
+Schema "public" is up to date. No migration necessary.
+Started JournalServiceApplication in 11.898 seconds (process running for 12.49)
