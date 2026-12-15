@@ -1,8 +1,9 @@
 # =====================================================================
-# journal-service :8082 (in-memory, tanpa database)
+# journal-service :8082 (PostgreSQL + Flyway)
 # Nilai lingkungan dari environment variable:
-#   lokal / IDE -> default di bawah
-#   Kubernetes  -> ConfigMap journal-config (envFrom) + Secret journal-secret (secretKeyRef)
+#   lokal / IDE -> default di bawah (PostgreSQL dari compose.yaml)
+#   Kubernetes  -> ConfigMap journal-config (envFrom: DB_URL, ...)
+#                  + Secret postgres-secret (DB_USER, DB_PASS) & journal-secret (APP_API_KEY)
 # =====================================================================
 server:
   port: ${SERVER_PORT:8082}
@@ -13,6 +14,26 @@ spring:
     name: journal-service
   lifecycle:
     timeout-per-shutdown-phase: 20s
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/journal_db}
+    username: ${DB_USER:journal}
+    password: ${DB_PASS:secret}
+    hikari:
+      pool-name: JournalHikariPool
+      maximum-pool-size: ${DB_POOL_SIZE:5}            # 2-6 replika x 5 koneksi, jauh di bawah max_connections
+      connection-timeout: ${DB_CONNECT_TIMEOUT_MS:3000} # DB mati -> gagal cepat, readiness langsung DOWN
+  # Skema dikelola Flyway (db/migration, format Vx_DDMMYYYY_HHMM__deskripsi.sql); Hibernate hanya memvalidasi.
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    validate-on-migrate: true
+    # Rollback image: versi lama mengabaikan migrasi "masa depan" yang sudah dijalankan versi baru.
+    # Karena itu migrasi WAJIB backward-compatible (expand dulu, contract di rilis berikutnya).
+    ignore-migration-patterns: "*:future"
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
 
 app:
   version: ${APP_VERSION:dev}            # ConfigMap / build-arg image -> terlihat berubah saat rolling update
@@ -35,6 +56,9 @@ management:
       probes:
         enabled: true                    # aktif juga di luar Kubernetes (lokal / docker run)
       show-details: always
+      group:
+        readiness:
+          include: readinessState,db     # DB tidak terjangkau -> Pod 0/1 Ready, keluar dari Service
   info:
     env:
       enabled: true

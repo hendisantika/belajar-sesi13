@@ -3,7 +3,6 @@ package id.autochem.hacktiv8.journal.journal;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -19,19 +18,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * Date: 15/12/26
  * Time: 09.50
  */
+/** Aturan double entry tanpa database (posting ke DB diuji di JournalServiceApplicationTests). */
 class JournalServiceTest {
 
     @Test
-    void balancedJournalIsPosted() {
-        JournalService service = new JournalService();
-        Journal j = service.post(new PostJournalRequest(LocalDate.of(2026, 12, 15), "Pendapatan jasa", List.of(
+    void balancedJournalReturnsTotal() {
+        assertThat(JournalService.validate(List.of(
                 new JournalLine("1101", new BigDecimal("2500000"), null),
-                new JournalLine("4101", null, new BigDecimal("2500000")))));
-
-        assertThat(j.id()).isNotNull();
-        assertThat(j.number()).startsWith("JV-20261215-");
-        assertThat(j.total()).isEqualByComparingTo("2500000");
-        assertThat(service.get(j.id())).isEqualTo(j);
+                new JournalLine("4101", null, new BigDecimal("2500000")))))
+                .isEqualByComparingTo("2500000");
     }
 
     @Test

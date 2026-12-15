@@ -1,17 +1,14 @@
 package id.autochem.hacktiv8.journal.journal;
 
-import jakarta.annotation.PostConstruct;
+import jakarta.persistence.EntityManager;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.util.Comparator;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
-import java.util.Map;
 import java.util.NoSuchElementException;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Created by IntelliJ IDEA.
@@ -24,50 +21,40 @@ import java.util.concurrent.atomic.AtomicLong;
  * Time: 09.46
  */
 /**
- * Penyimpanan jurnal IN-MEMORY (sengaja tanpa database agar fokus ke Kubernetes).
- * Konsekuensi yang perlu diamati di lab:
- * <ul>
- *   <li>tiap replika punya data sendiri -> POST ke Pod A tidak terlihat dari Pod B</li>
- *   <li>Pod di-restart / rolling update -> jurnal hasil POST hilang, hanya data contoh yang dimuat ulang</li>
- * </ul>
- * Itulah alasan aplikasi harus stateless dan data jurnal disimpan di database (PostgreSQL + PVC) pada tahap berikutnya.
+ * Jurnal disimpan di PostgreSQL. Semua replika journal-service berbagi database yang sama, dan data tetap ada
+ * saat Pod di-restart, rolling update, atau rollback (data di PVC PostgreSQL, bukan di Pod aplikasi).
+ * Data contoh dimuat Flyway (V2), bukan oleh aplikasi saat start.
  */
 @Service
+@RequiredArgsConstructor
 public class JournalService {
 
-    private final Map<Long, Journal> store = new ConcurrentHashMap<>();
-    private final AtomicLong sequence = new AtomicLong();
+    private static final DateTimeFormatter NUMBER_DATE = DateTimeFormatter.BASIC_ISO_DATE;
 
-    @PostConstruct
-    void seed() {
-        post(new PostJournalRequest(LocalDate.of(2026, 12, 1), "Setoran modal awal", List.of(
-                new JournalLine("1101", new BigDecimal("50000000"), null),
-                new JournalLine("3101", null, new BigDecimal("50000000")))));
-        post(new PostJournalRequest(LocalDate.of(2026, 12, 5), "Bayar sewa kantor Desember", List.of(
-                new JournalLine("5102", new BigDecimal("7500000"), null),
-                new JournalLine("1101", null, new BigDecimal("7500000")))));
-    }
+    private final JournalRepository repo;
+    private final EntityManager entityManager;
 
+    @Transactional
     public Journal post(PostJournalRequest req) {
         BigDecimal total = validate(req.lines());
-        long id = sequence.incrementAndGet();
-        String number = "JV-%s-%04d".formatted(req.journalDate().toString().replace("-", ""), id);
-        Journal journal = new Journal(id, number, req.journalDate(), req.description(), List.copyOf(req.lines()),
-                total, Instant.now(), System.getenv().getOrDefault("HOSTNAME", "local"));
-        store.put(id, journal);
-        return journal;
+        long id = repo.nextId();
+        String number = "JV-%s-%04d".formatted(req.journalDate().format(NUMBER_DATE), id);
+        JournalEntity journal = new JournalEntity(id, number, req.journalDate(), req.description(), total,
+                System.getenv().getOrDefault("HOSTNAME", "local"));
+        req.lines().forEach(journal::addLine);
+        entityManager.persist(journal);   // persist (bukan save/merge): ID sudah diisi, entity pasti baru
+        return journal.toDto();
     }
 
+    @Transactional(readOnly = true)
     public Journal get(Long id) {
-        Journal journal = store.get(id);
-        if (journal == null) {
-            throw new NoSuchElementException("Jurnal " + id + " tidak ditemukan");
-        }
-        return journal;
+        return repo.findWithLinesById(id).map(JournalEntity::toDto)
+                .orElseThrow(() -> new NoSuchElementException("Jurnal " + id + " tidak ditemukan"));
     }
 
+    @Transactional(readOnly = true)
     public List<Journal> findAll() {
-        return store.values().stream().sorted(Comparator.comparing(Journal::id)).toList();
+        return repo.findAllByOrderByIdAsc().stream().map(JournalEntity::toDto).toList();
     }
 
     /** Double entry: tiap baris debit XOR kredit, total debit = total kredit. Mengembalikan total. */

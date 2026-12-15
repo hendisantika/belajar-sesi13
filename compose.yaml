@@ -1,0 +1,28 @@
+# =====================================================================
+# PostgreSQL untuk dev lokal (./mvnw spring-boot:run), BUKAN untuk Kubernetes.
+#   docker compose up -d
+# Port 5432 sudah dipakai PostgreSQL lain di laptop? pakai port lain:
+#   DB_HOST_PORT=25432 docker compose up -d
+#   DB_URL=jdbc:postgresql://localhost:25432/journal_db ./mvnw spring-boot:run
+# Nilai sama dengan default di application.yml (journal_db / journal / secret).
+# =====================================================================
+services:
+  postgres:
+    image: postgres:19-alpine3.24
+    environment:
+      POSTGRES_DB: journal_db
+      POSTGRES_USER: journal
+      POSTGRES_PASSWORD: secret          # lab saja
+    ports:
+      - "127.0.0.1:${DB_HOST_PORT:-5432}:5432"
+    volumes:
+      # PostgreSQL 18+: mount di /var/lib/postgresql (data di subfolder per versi)
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U journal -d journal_db" ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
