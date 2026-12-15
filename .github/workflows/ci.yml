@@ -101,6 +101,14 @@ jobs:
           mvn -B -q package -DskipTests
           java -Djarmode=tools -jar target/app.jar extract --layers --launcher --destination target/extracted
 
+      # Dipakai ulang job push-dockerhub: image yang di-push berisi jar yang SAMA dengan yang lolos uji ini
+      - name: Upload layer aplikasi
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-layers
+          path: target/extracted/
+          retention-days: 1
+
       # --provenance/--sbom=false: image satu manifest (tanpa attestation) agar `kind load` (ctr import
       # --all-platforms) tidak mencari blob yang tidak ada. postgres TIDAK di-load: image multi-platform
       # hasil `docker pull` hanya berisi satu platform -> node kind menariknya sendiri dari Docker Hub.
@@ -197,17 +205,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up JDK 25 (cache Maven)
-        uses: actions/setup-java@v6
+      # Tanpa Maven di job ini: pakai layer jar dari job e2e-kind (sudah lolos uji deploy)
+      - name: Download layer aplikasi
+        uses: actions/download-artifact@v8
         with:
-          java-version: '25'
-          distribution: 'temurin'
-          cache: maven
-
-      - name: Package jar & extract layers
-        run: |
-          mvn -B -q package -DskipTests
-          java -Djarmode=tools -jar target/app.jar extract --layers --launcher --destination target/extracted
+          name: app-layers
+          path: target/extracted/
 
       - name: Build image (tag = GitHub run number)
         run: |
@@ -216,7 +219,7 @@ jobs:
           TAG="${GITHUB_RUN_NUMBER}"
           echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
           echo "TAG=$TAG" >> "$GITHUB_ENV"
-          docker build --build-arg ARTIFACT_STAGE=prebuilt --build-arg VERSION="$TAG" \
+          docker build --provenance=false --sbom=false --build-arg ARTIFACT_STAGE=prebuilt --build-arg VERSION="$TAG" \
             --label org.opencontainers.image.revision="$GITHUB_SHA" \
             -t "$IMAGE:$TAG" -t "$IMAGE:latest" .
 
