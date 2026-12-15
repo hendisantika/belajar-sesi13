@@ -88,6 +88,10 @@ jobs:
         with:
           cluster_name: sesi13
 
+      # Versi sama dengan addon ingress minikube. Dipasang lebih awal: controller siap selama image dibuild.
+      - name: Pasang ingress-nginx controller
+        run: kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.15.1/deploy/static/provider/cloud/deploy.yaml
+
       - name: Set up JDK 25 (cache Maven dari job build-test)
         uses: actions/setup-java@v6
         with:
@@ -122,6 +126,9 @@ jobs:
 
       - name: Deploy (kubectl apply -f k8s/)
         run: |
+          # Admission webhook ingress-nginx harus siap dulu, kalau tidak `apply` Ingress ditolak
+          kubectl -n ingress-nginx wait --for=condition=ready pod \
+            -l app.kubernetes.io/component=controller --timeout=240s
           kubectl apply -f k8s/
           kubectl -n "$NS" rollout status statefulset/postgres --timeout=180s
           kubectl -n "$NS" rollout status deployment/journal-service --timeout=240s
@@ -148,6 +155,28 @@ jobs:
             -H 'Content-Type: application/json' -d '{"journalDate":"2026-12-15","description":"salah",
             "lines":[{"accountCode":"1101","debit":100},{"accountCode":"4101","credit":90}]}')
           test "$code" = "422"
+
+      - name: Ingress accounting.local - API & Swagger UI
+        run: |
+          kubectl -n ingress-nginx port-forward svc/ingress-nginx-controller 8080:80 > /tmp/pf-ingress.log 2>&1 &
+          sleep 3
+          url=http://localhost:8080
+          h=(-H "Host: accounting.local")
+          code() { curl -s -o /dev/null -w '%{http_code}' "${h[@]}" "$url$1"; }
+          test "$(code /api/v1/info)" = "200"
+          # /swagger-ui.html -> 302 ke /swagger-ui/index.html (lewat Ingress, bukan ke host/port Pod)
+          hdrs=$(curl -sS -o /dev/null -D - "${h[@]}" "$url/swagger-ui.html"); echo "$hdrs" | head -5
+          grep -qiE '^HTTP/[0-9.]+ 302' <<< "$hdrs"
+          grep -qiE '^location: (http://accounting\.local)?/swagger-ui/index\.html' <<< "$hdrs"
+          grep -q 'Swagger UI' <<< "$(curl -fsS "${h[@]}" "$url/swagger-ui/index.html")"
+          test "$(code /swagger-ui/swagger-initializer.js)" = "200"
+          test "$(code /v3/api-docs/swagger-config)" = "200"
+          docs=$(curl -fsS "${h[@]}" "$url/v3/api-docs")
+          grep -q '"title":"journal-service API"' <<< "$docs"
+          grep -q '"/api/v1/journals"' <<< "$docs"
+          # Actuator tidak boleh terekspos lewat Ingress (404 dari nginx default backend)
+          test "$(code /actuator/health)" = "404"
+          echo "OK: Ingress meneruskan /api/v1, Swagger UI, dan /v3/api-docs; /actuator tertutup"
 
       - name: Rolling update 2.0 -> 2.1 & rollback, data jurnal harus tetap ada
         run: |

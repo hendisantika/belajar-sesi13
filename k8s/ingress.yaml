@@ -3,6 +3,9 @@
 #   macOS/Windows: jalankan `minikube tunnel` (terminal terpisah), lalu
 #                  curl -H "Host: accounting.local" http://127.0.0.1/api/v1/info
 #   Linux        : curl -H "Host: accounting.local" http://$(minikube ip)/api/v1/info
+# Swagger UI di browser: tambahkan `127.0.0.1 accounting.local` (Linux: `$(minikube ip) accounting.local`)
+#   ke /etc/hosts, lalu buka http://accounting.local/swagger-ui.html
+# Actuator (/actuator/*) sengaja TIDAK diekspos lewat Ingress: probe dipanggil kubelet langsung ke Pod.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -15,6 +18,26 @@ spec:
       http:
         paths:
           - path: /api/v1
+            pathType: Prefix
+            backend:
+              service:
+                name: journal-service
+                port: { name: http }
+          # Swagger UI: /swagger-ui.html redirect ke /swagger-ui/index.html (+ file statis di /swagger-ui/*)
+          - path: /swagger-ui.html
+            pathType: Exact
+            backend:
+              service:
+                name: journal-service
+                port: { name: http }
+          - path: /swagger-ui
+            pathType: Prefix
+            backend:
+              service:
+                name: journal-service
+                port: { name: http }
+          # Spesifikasi OpenAPI yang dibaca Swagger UI: /v3/api-docs dan /v3/api-docs/swagger-config
+          - path: /v3/api-docs
             pathType: Prefix
             backend:
               service:

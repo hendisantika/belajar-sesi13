@@ -27,7 +27,7 @@ k8s/
   journal-deployment.yaml     Deployment 2 replika, initContainer tunggu DB, probes, requests/limits
   journal-service.yaml        Service ClusterIP :80 -> :8082
   journal-hpa.yaml            HPA 2-6 replika, CPU 70%
-  ingress.yaml                accounting.local/api/v1 -> journal-service
+  ingress.yaml                accounting.local: /api/v1, Swagger UI, /v3/api-docs -> journal-service
   postgres-secret-service.yaml Secret postgres-secret + headless Service postgres
   postgres-statefulset.yaml   StatefulSet postgres + PVC 2Gi (volumeClaimTemplates)
 scripts/                  01..06: minikube, build image, deploy, rollout/rollback, probe, data persisten
@@ -64,11 +64,16 @@ Dokumentasi API dibuat otomatis oleh [springdoc-openapi](https://springdoc.org) 
 | Jalankan di | Buka |
 |-------------|------|
 | lokal (`./mvnw spring-boot:run`) / `docker run -p 8082:8082` | http://localhost:8082/swagger-ui.html |
-| minikube | `kubectl -n accounting port-forward svc/journal-service 8082:80`, lalu http://localhost:8082/swagger-ui.html |
+| minikube (port-forward) | `kubectl -n accounting port-forward svc/journal-service 8082:80`, lalu http://localhost:8082/swagger-ui.html |
+| minikube (Ingress) | `minikube tunnel` + `/etc/hosts`, lalu http://accounting.local/swagger-ui.html (lihat di bawah) |
 
 - Versi di Swagger UI = `APP_VERSION`, jadi terlihat berubah saat rolling update / rollback.
 - Hanya `/api/**` yang didokumentasikan; endpoint chaos muncul hanya bila `APP_CHAOS_ENABLED=true`.
-- Ingress `accounting.local` hanya meneruskan `/api/v1`, jadi akses Swagger UI di minikube lewat port-forward.
+- Lewat Ingress `accounting.local` (path `/api/v1`, `/swagger-ui.html`, `/swagger-ui`, `/v3/api-docs`): jalankan
+  `minikube tunnel`, tambahkan `127.0.0.1 accounting.local` ke `/etc/hosts` (Linux: `$(minikube ip) accounting.local`),
+  lalu buka http://accounting.local/swagger-ui.html. "Try it out" langsung memanggil API lewat Ingress yang sama.
+  Tanpa edit `/etc/hosts`: `curl -H "Host: accounting.local" http://127.0.0.1/v3/api-docs`.
+- `/actuator/*` sengaja tidak diekspos lewat Ingress (probe dipanggil kubelet langsung ke Pod).
 - Matikan Swagger UI dan `/v3/api-docs` dengan `SWAGGER_ENABLED=false` (mis. di production): keduanya jadi 404.
 
 ## Database & Flyway
