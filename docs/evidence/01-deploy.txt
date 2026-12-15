@@ -1,0 +1,33 @@
+namespace/accounting unchanged
+ingress.networking.k8s.io/accounting created
+configmap/journal-config created
+secret/journal-secret created
+deployment.apps/journal-service created
+horizontalpodautoscaler.autoscaling/journal-service created
+service/journal-service created
+Waiting for deployment "journal-service" rollout to finish: 0 of 2 updated replicas are available...
+Waiting for deployment "journal-service" rollout to finish: 1 of 2 updated replicas are available...
+deployment "journal-service" successfully rolled out
+NAME                              READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS   IMAGES                SELECTOR
+deployment.apps/journal-service   2/2     2            2           9s    app          journal-service:1.0   app=journal-service
+
+NAME                                         DESIRED   CURRENT   READY   AGE   CONTAINERS   IMAGES                SELECTOR
+replicaset.apps/journal-service-6c647468d9   2         2         2       9s    app          journal-service:1.0   app=journal-service,pod-template-hash=6c647468d9
+
+NAME                                   READY   STATUS    RESTARTS   AGE   IP           NODE       NOMINATED NODE   READINESS GATES
+pod/journal-service-6c647468d9-dl9t6   1/1     Running   0          9s    10.244.0.9   minikube   <none>           <none>
+pod/journal-service-6c647468d9-h9tqr   1/1     Running   0          9s    10.244.0.8   minikube   <none>           <none>
+
+NAME                      TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)   AGE   SELECTOR
+service/journal-service   ClusterIP   10.99.152.180   <none>        80/TCP    9s    app=journal-service
+
+NAME                                                  REFERENCE                    TARGETS              MINPODS   MAXPODS   REPLICAS   AGE
+horizontalpodautoscaler.autoscaling/journal-service   Deployment/journal-service   cpu: <unknown>/70%   2         6         0          9s
+
+NAME                                   CLASS   HOSTS              ADDRESS   PORTS   AGE
+ingress.networking.k8s.io/accounting   nginx   accounting.local             80      9s
+
+
+
+NAME                    ADDRESSTYPE   PORTS   ENDPOINTS               AGE
+journal-service-vsp8j   IPv4          8082    10.244.0.9,10.244.0.8   17s

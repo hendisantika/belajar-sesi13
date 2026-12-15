@@ -1,0 +1,43 @@
+== Versi awal
+version=1.0 pod=journal-service-6c647468d9-dl9t6
+== Self-healing: hapus satu Pod
+pod "journal-service-6c647468d9-dl9t6" deleted from accounting namespace
+NAME                               READY   STATUS    RESTARTS   AGE
+journal-service-6c647468d9-h9tqr   1/1     Running   0          48s
+journal-service-6c647468d9-r2wjf   0/1     Running   0          2s
+Waiting for deployment "journal-service" rollout to finish: 1 of 2 updated replicas are available...
+deployment "journal-service" successfully rolled out
+== Rolling update ke 1.1
+deployment.apps/journal-service image updated
+deployment.apps/journal-service annotated
+Waiting for deployment "journal-service" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "journal-service" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "journal-service" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "journal-service" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "journal-service" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "journal-service" rollout to finish: 1 old replicas are pending termination...
+deployment "journal-service" successfully rolled out
+deployment.apps/journal-service 
+REVISION  CHANGE-CAUSE
+1         journal-service:1.0 - rilis awal
+2         journal-service:1.1 - rolling update
+
+== Setelah update
+version=1.1 pod=journal-service-59dfd8d594-8xhb6
+== Rollback ke revisi sebelumnya
+Warning: resource deployments/journal-service was previously managed with 'kubectl apply'. Rolling back will not update the kubectl.kubernetes.io/last-applied-configuration annotation, which may cause unexpected behavior on future 'kubectl apply' operations. Consider using 'kubectl apply' with your previous configuration file instead.
+deployment.apps/journal-service rolled back
+Waiting for deployment "journal-service" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "journal-service" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "journal-service" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "journal-service" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "journal-service" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "journal-service" rollout to finish: 1 old replicas are pending termination...
+deployment "journal-service" successfully rolled out
+deployment.apps/journal-service 
+REVISION  CHANGE-CAUSE
+2         journal-service:1.1 - rolling update
+3         journal-service:1.0 - rilis awal
+
+== Setelah rollback
+version=1.0 pod=journal-service-6c647468d9-t28hq

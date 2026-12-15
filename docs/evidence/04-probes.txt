@@ -1,0 +1,23 @@
+== Pod target: journal-service-6c647468d9-jlqjt
+== 1) readiness -> REFUSING_TRAFFIC
+{"readiness":"REFUSING_TRAFFIC"}
+NAME                               READY   STATUS    RESTARTS      AGE
+journal-service-6c647468d9-jlqjt   0/1     Running   1 (34s ago)   104s
+journal-service-6c647468d9-t28hq   1/1     Running   0             111s
+journal-service-6c647468d9-t28hq 10.244.0.13 ready=true
+journal-service-6c647468d9-jlqjt 10.244.0.14 ready=false
+== readiness -> ACCEPTING_TRAFFIC
+{"readiness":"ACCEPTING_TRAFFIC"}
+NAME                               READY   STATUS    RESTARTS      AGE
+journal-service-6c647468d9-jlqjt   1/1     Running   1 (44s ago)   114s
+journal-service-6c647468d9-t28hq   1/1     Running   0             2m1s
+== 2) liveness -> BROKEN
+{"liveness":"BROKEN"}
+NAME                               READY   STATUS    RESTARTS      AGE
+journal-service-6c647468d9-jlqjt   1/1     Running   2 (14s ago)   2m34s
+journal-service-6c647468d9-t28hq   1/1     Running   0             2m41s
+14s         Normal    Started     pod/journal-service-6c647468d9-jlqjt   Container started
+54s         Warning   Unhealthy   pod/journal-service-6c647468d9-jlqjt   Readiness probe failed: HTTP probe failed with statuscode: 503
+14s         Warning   Unhealthy   pod/journal-service-6c647468d9-jlqjt   Liveness probe failed: HTTP probe failed with statuscode: 503
+14s         Normal    Killing     pod/journal-service-6c647468d9-jlqjt   Container app failed liveness probe, will be restarted
+13s         Warning   Unhealthy   pod/journal-service-6c647468d9-jlqjt   Readiness probe failed: Get "http://10.244.0.14:8082/actuator/health/readiness": dial tcp 10.244.0.14:8082: connect: connection refused

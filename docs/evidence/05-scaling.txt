@@ -1,0 +1,21 @@
+$ kubectl top pods
+NAME                               CPU(cores)   MEMORY(bytes)   
+journal-service-6c647468d9-jlqjt   194m         152Mi           
+journal-service-6c647468d9-t28hq   7m           161Mi           
+
+$ kubectl get hpa
+NAME              REFERENCE                    TARGETS       MINPODS   MAXPODS   REPLICAS   AGE
+journal-service   Deployment/journal-service   cpu: 7%/70%   2         6         2          3m54s
+
+$ kubectl scale deploy/journal-service --replicas=4
+deployment.apps/journal-service scaled
+Waiting for deployment "journal-service" rollout to finish: 2 of 4 updated replicas are available...
+Waiting for deployment "journal-service" rollout to finish: 3 of 4 updated replicas are available...
+deployment "journal-service" successfully rolled out
+NAME                               READY   STATUS    RESTARTS      AGE
+journal-service-6c647468d9-85fw4   1/1     Running   0             10s
+journal-service-6c647468d9-d9r8t   1/1     Running   0             10s
+journal-service-6c647468d9-jlqjt   1/1     Running   2 (29s ago)   2m49s
+journal-service-6c647468d9-t28hq   1/1     Running   0             2m56s
+
+# HPA (minReplicas 2) menyesuaikan kembali saat CPU rendah; scale manual bersifat sementara
