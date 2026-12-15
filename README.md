@@ -79,6 +79,42 @@ DB_HOST_PORT=25432 docker compose up -d
 DB_URL=jdbc:postgresql://localhost:25432/journal_db ./mvnw spring-boot:run
 ```
 
+## Pakai image dari Docker Hub
+
+Setiap push ke `main` yang lolos CI mem-push image ke
+[hendisantika/belajar-sesi13](https://hub.docker.com/r/hendisantika/belajar-sesi13/tags):
+tag `<nomor run CI>` (mis. `12`, tidak berubah) dan `latest` (selalu yang terbaru). Isinya jar yang sama
+dengan yang lolos uji deploy di kind. `GET /api/v1/info` menampilkan nomor tag itu di field `version`.
+
+```bash
+docker pull hendisantika/belajar-sesi13:latest      # atau tag tetap, mis. :12
+
+# Aplikasi butuh PostgreSQL: pakai compose.yaml, lalu jalankan image di network yang sama
+DB_HOST_PORT=25432 docker compose up -d --wait
+docker run -d --rm --name journal-hub --network belajar-sesi13_default \
+  -p 127.0.0.1:8082:8082 \
+  -e DB_URL=jdbc:postgresql://postgres:5432/journal_db \
+  hendisantika/belajar-sesi13:latest
+
+curl localhost:8082/actuator/health/readiness       # {"status":"UP"} (termasuk db)
+curl localhost:8082/api/v1/info                     # "version":"12"
+curl localhost:8082/api/v1/journals                 # 2 jurnal seed dari Flyway
+
+docker stop journal-hub && DB_HOST_PORT=25432 docker compose down   # data tetap di volume pgdata
+```
+
+Catatan:
+
+- Image dibuild di runner GitHub **linux/amd64** saja. Di Mac Apple Silicon Docker Desktop tetap
+  menjalankannya lewat emulasi (muncul `WARNING: ... platform (linux/amd64) does not match`); tambahkan
+  `--platform linux/amd64` untuk menyembunyikan warning itu. Start sedikit lebih lambat dari image lokal.
+- `DB_USER`/`DB_PASS` default-nya `journal`/`secret`, sama dengan `compose.yaml`. Isi `APP_API_KEY` bila
+  ingin `secretConfigured: true`.
+- Di minikube, manifest tetap memakai image lokal `journal-service:<versi>`. Untuk mencoba image Docker Hub:
+  `kubectl -n accounting set image deploy/journal-service app=hendisantika/belajar-sesi13:12` (pakai tag
+  tetap, jangan `latest`). Di laptop arm64 node minikube belum tentu bisa menjalankan image amd64;
+  kalau Pod `CrashLoopBackOff` dengan `exec format error`, kembali ke image lokal dengan `rollout undo`.
+
 ## Step by step: Kubernetes dengan minikube
 
 | Step | Perintah                                   | Slide |
