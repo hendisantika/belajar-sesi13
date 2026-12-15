@@ -1,0 +1,16 @@
+# Service ClusterIP: alamat DNS stabil + load balancing ke Pod yang Ready.
+# DNS internal: journal-service.accounting.svc.cluster.local
+apiVersion: v1
+kind: Service
+metadata:
+  name: journal-service
+  namespace: accounting
+  labels: { app: journal-service }
+spec:
+  type: ClusterIP                  # hanya di dalam cluster; dari luar lewat Ingress / port-forward
+  selector:
+    app: journal-service
+  ports:
+    - name: http
+      port: 80                     # port Service
+      targetPort: http             # port container (8082)

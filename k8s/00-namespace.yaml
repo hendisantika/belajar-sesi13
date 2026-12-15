@@ -1,0 +1,8 @@
+# Namespace khusus aplikasi akuntansi. File diawali "00-" agar dibuat lebih dulu saat
+# `kubectl apply -f k8s/` (file diproses urut nama).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: accounting
+  labels:
+    app.kubernetes.io/part-of: autochem-accounting

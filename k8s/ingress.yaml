@@ -1,0 +1,22 @@
+# Ingress: routing HTTP dari luar cluster (host + path) -> Service journal-service.
+# Akses:
+#   macOS/Windows: jalankan `minikube tunnel` (terminal terpisah), lalu
+#                  curl -H "Host: accounting.local" http://127.0.0.1/api/v1/info
+#   Linux        : curl -H "Host: accounting.local" http://$(minikube ip)/api/v1/info
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: accounting
+  namespace: accounting
+spec:
+  ingressClassName: nginx          # dari addon ingress minikube
+  rules:
+    - host: accounting.local
+      http:
+        paths:
+          - path: /api/v1
+            pathType: Prefix
+            backend:
+              service:
+                name: journal-service
+                port: { name: http }

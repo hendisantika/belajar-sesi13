@@ -1,0 +1,26 @@
+# ---------------------------------------------------------------------
+# ConfigMap: konfigurasi NON-rahasia -> disuntikkan lewat envFrom
+# ---------------------------------------------------------------------
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: journal-config
+  namespace: accounting
+data:
+  APP_ENVIRONMENT: k8s-minikube
+  APP_CHAOS_ENABLED: "true"            # lab saja: endpoint simulasi probe gagal
+  SERVER_PORT: "8082"
+---
+# ---------------------------------------------------------------------
+# Secret: kredensial. stringData = teks biasa, disimpan base64 (base64 BUKAN enkripsi!).
+# Nilai di bawah hanya contoh lab; produksi pakai External Secrets / Vault / Sealed Secrets,
+# jangan commit nilai asli ke Git.
+# ---------------------------------------------------------------------
+apiVersion: v1
+kind: Secret
+metadata:
+  name: journal-secret
+  namespace: accounting
+type: Opaque
+stringData:
+  APP_API_KEY: s3cr3t-lab-key

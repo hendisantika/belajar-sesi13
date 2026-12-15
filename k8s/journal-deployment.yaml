@@ -1,0 +1,52 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: journal-service
+  namespace: accounting
+  labels: { app: journal-service }
+  annotations:
+    kubernetes.io/change-cause: "journal-service:1.0 - rilis awal"
+spec:
+  replicas: 2                                  # desired state: 2 Pod selalu dijaga
+  revisionHistoryLimit: 5                      # revisi yang bisa di-rollback
+  selector:
+    matchLabels: { app: journal-service }
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1                              # boleh 1 Pod ekstra selama update
+      maxUnavailable: 0                        # Pod lama baru dimatikan setelah Pod baru Ready
+  template:
+    metadata:
+      labels: { app: journal-service }
+    spec:
+      terminationGracePeriodSeconds: 30        # > spring.lifecycle.timeout-per-shutdown-phase
+      containers:
+        - name: app
+          image: journal-service:1.0           # tag versi, jangan :latest
+          imagePullPolicy: IfNotPresent        # pakai image lokal minikube
+          ports:
+            - name: http
+              containerPort: 8082
+          envFrom:
+            - configMapRef: { name: journal-config }
+          env:
+            - name: APP_API_KEY
+              valueFrom:
+                secretKeyRef: { name: journal-secret, key: APP_API_KEY }
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }   # dasar penjadwalan (scheduler) & HPA
+            limits: { memory: 512Mi }                # lewat batas -> OOMKilled
+          # Spring Boot start beberapa detik: startupProbe menahan liveness sampai aplikasi selesai start
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 3
+            failureThreshold: 40                     # maks. 120 detik untuk start
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http }
+            periodSeconds: 5
+            failureThreshold: 2
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 10
+            failureThreshold: 3
