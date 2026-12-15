@@ -86,9 +86,10 @@ updates:
       # Tetap di jalur Java 25 LTS
       - dependency-name: "eclipse-temurin"
         update-types: [ "version-update:semver-major" ]
-      # Tag maven memuat versi JDK (mis. 3.10.0-eclipse-temurin-27, non-LTS); upgrade manual bersama java.version
+      # Tag maven = versi Maven + versi JDK (3.10.0-eclipse-temurin-25). Dependabot menganggap ganti suffix JDK
+      # (-27, non-LTS) sebagai update dan tidak tertangkap update-types -> abaikan penuh, upgrade manual
+      # bersama java.version di pom.xml.
       - dependency-name: "maven"
-        update-types: [ "version-update:semver-major", "version-update:semver-minor" ]
       # Upgrade mayor PostgreSQL butuh pg_upgrade / dump-restore data di PVC -> manual, bukan PR otomatis
       - dependency-name: "postgres"
         update-types: [ "version-update:semver-major" ]
