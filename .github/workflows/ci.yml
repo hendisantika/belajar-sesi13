@@ -1,0 +1,160 @@
+# =====================================================================
+# Sesi 13 - CI: build & test -> validasi manifest k8s/ -> uji deploy end-to-end di cluster kind
+#   (PostgreSQL StatefulSet + journal-service, rolling update & rollback, data jurnal tetap ada)
+# Tidak ada push image / deploy ke server: cluster kind hidup hanya selama job berjalan.
+# =====================================================================
+name: CI
+
+on:
+  push:
+    branches: [ "main" ]
+    paths-ignore: [ "docs/**", "**.md", "*.pptx" ]
+  pull_request:
+    branches: [ "main" ]
+    paths-ignore: [ "docs/**", "**.md", "*.pptx" ]
+  # Setiap hari 05:00 Asia/Jakarta (WIB = UTC+7). Cron GitHub Actions memakai UTC -> 22:00 UTC hari sebelumnya.
+  # Menangkap kerusakan dari luar repo: image base/PostgreSQL baru, dependency SNAPSHOT, dsb.
+  schedule:
+    - cron: "0 22 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NS: accounting
+  KUBECONFORM_IMAGE: ghcr.io/yannh/kubeconform:v0.7.0   # pin versi validator
+
+jobs:
+  # -------------------------------------------------------------------
+  # 1. Compile + unit test + integration test (PostgreSQL asli via Testcontainers)
+  # -------------------------------------------------------------------
+  build-test:
+    name: Build & test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v6
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+          cache: maven
+
+      - name: Build & test
+        run: ./mvnw -B verify
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: surefire-reports
+          path: target/surefire-reports/
+
+  # -------------------------------------------------------------------
+  # 2. Validasi skema manifest Kubernetes (field salah ketik, apiVersion usang, ...)
+  # -------------------------------------------------------------------
+  k8s-validate:
+    name: Validasi manifest k8s/
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: kubeconform (strict)
+        run: |
+          docker run --rm -v "$PWD/k8s:/k8s:ro" "$KUBECONFORM_IMAGE" \
+            -strict -summary -output pretty /k8s
+
+  # -------------------------------------------------------------------
+  # 3. End-to-end di cluster kind: sama dengan langkah hands-on minikube
+  # -------------------------------------------------------------------
+  e2e-kind:
+    name: Deploy, rollout & rollback (kind)
+    needs: [ build-test, k8s-validate ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Buat cluster kind
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: sesi13
+
+      - name: Build image 2.0 & 2.1 lalu muat ke kind (tanpa registry)
+        run: |
+          docker build --build-arg VERSION=2.0 -t journal-service:2.0 .
+          docker build --build-arg VERSION=2.1 -t journal-service:2.1 .
+          docker pull -q postgres:19-alpine3.24
+          kind load docker-image journal-service:2.0 journal-service:2.1 postgres:19-alpine3.24 --name sesi13
+
+      - name: Deploy (kubectl apply -f k8s/)
+        run: |
+          kubectl apply -f k8s/
+          kubectl -n "$NS" rollout status statefulset/postgres --timeout=180s
+          kubectl -n "$NS" rollout status deployment/journal-service --timeout=240s
+          kubectl -n "$NS" get statefulset,deploy,pods,svc,pvc,hpa,ingress -o wide
+
+      - name: Smoke test & posting jurnal
+        run: |
+          kubectl -n "$NS" port-forward svc/journal-service 8082:80 > /tmp/pf.log 2>&1 &
+          sleep 3
+          # Output disimpan ke variabel dulu: `curl | grep -q` + pipefail bisa gagal palsu (SIGPIPE)
+          # readiness UP dan komponen db UP (koneksi ke PostgreSQL di cluster)
+          readiness=$(curl -fsS localhost:8082/actuator/health/readiness); echo "$readiness"
+          grep -q '"db":{"details":{[^}]*},"status":"UP"' <<< "$readiness"
+          info=$(curl -fsS localhost:8082/api/v1/info); echo "$info"
+          grep -q '"version":"2.0"' <<< "$info"
+          NUMBER=$(curl -fsS -X POST localhost:8082/api/v1/journals -H 'Content-Type: application/json' -d '{
+            "journalDate":"2026-12-15","description":"CI run ${{ github.run_id }}",
+            "lines":[{"accountCode":"1101","debit":2500000},{"accountCode":"4101","credit":2500000}]}' \
+            | sed -E 's/.*"number":"([^"]*)".*/\1/')
+          echo "Jurnal diposting: $NUMBER"
+          echo "NUMBER=$NUMBER" >> "$GITHUB_ENV"
+          # Jurnal tidak seimbang harus ditolak 422
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:8082/api/v1/journals \
+            -H 'Content-Type: application/json' -d '{"journalDate":"2026-12-15","description":"salah",
+            "lines":[{"accountCode":"1101","debit":100},{"accountCode":"4101","credit":90}]}')
+          test "$code" = "422"
+
+      - name: Rolling update 2.0 -> 2.1 & rollback, data jurnal harus tetap ada
+        run: |
+          check() {   # $1 = versi yang diharapkan
+            pkill -f 'port-forward svc/journal-service' || true
+            kubectl -n "$NS" port-forward svc/journal-service 8082:80 > /tmp/pf.log 2>&1 &
+            sleep 3
+            grep -q "\"version\":\"$1\"" <<< "$(curl -fsS localhost:8082/api/v1/info)"
+            grep -q "\"$NUMBER\"" <<< "$(curl -fsS localhost:8082/api/v1/journals)"
+            echo "OK: versi $1 melayani, jurnal $NUMBER masih ada"
+          }
+          kubectl -n "$NS" set image deploy/journal-service app=journal-service:2.1
+          kubectl -n "$NS" rollout status deploy/journal-service --timeout=240s
+          check 2.1
+          kubectl -n "$NS" rollout undo deploy/journal-service
+          kubectl -n "$NS" rollout status deploy/journal-service --timeout=240s
+          check 2.0
+          kubectl -n "$NS" rollout history deploy/journal-service
+
+      - name: Restart PostgreSQL, data tetap di PVC
+        run: |
+          kubectl -n "$NS" delete pod postgres-0
+          kubectl -n "$NS" rollout status statefulset/postgres --timeout=180s
+          kubectl -n "$NS" wait --for=condition=Ready pod/postgres-0 --timeout=120s
+          count=$(kubectl -n "$NS" exec postgres-0 -- psql -U journal -d journal_db -tAc \
+            "SELECT count(*) FROM journal_entry WHERE number = '$NUMBER'")
+          test "$count" = "1"
+          echo "OK: jurnal $NUMBER masih ada setelah postgres-0 di-restart"
+
+      - name: Dump state on failure
+        if: failure()
+        run: |
+          kubectl -n "$NS" get all,pvc,endpointslices -o wide || true
+          kubectl -n "$NS" describe pods || true
+          kubectl -n "$NS" logs -l app=journal-service --all-containers --tail=200 --prefix || true
+          kubectl -n "$NS" logs statefulset/postgres --tail=100 || true
+          kubectl -n "$NS" get events --sort-by=.lastTimestamp || true
