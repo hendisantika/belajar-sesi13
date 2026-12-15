@@ -10,6 +10,8 @@ data:
   APP_ENVIRONMENT: k8s-minikube
   APP_CHAOS_ENABLED: "true"            # lab saja: endpoint simulasi probe gagal
   SERVER_PORT: "8082"
+  # Nama Service PostgreSQL (DNS internal namespace accounting). User & password dari postgres-secret.
+  DB_URL: jdbc:postgresql://postgres:5432/journal_db
 ---
 # ---------------------------------------------------------------------
 # Secret: kredensial. stringData = teks biasa, disimpan base64 (base64 BUKAN enkripsi!).

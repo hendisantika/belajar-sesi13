@@ -5,7 +5,7 @@ metadata:
   namespace: accounting
   labels: { app: journal-service }
   annotations:
-    kubernetes.io/change-cause: "journal-service:1.0 - rilis awal"
+    kubernetes.io/change-cause: "journal-service:2.0 - PostgreSQL + Flyway"
 spec:
   replicas: 2                                  # desired state: 2 Pod selalu dijaga
   revisionHistoryLimit: 5                      # revisi yang bisa di-rollback
@@ -21,9 +21,18 @@ spec:
       labels: { app: journal-service }
     spec:
       terminationGracePeriodSeconds: 30        # > spring.lifecycle.timeout-per-shutdown-phase
+      # Kubernetes tidak menjamin urutan start (tidak ada depends_on): tunggu PostgreSQL siap dulu,
+      # supaya Flyway tidak gagal dan container aplikasi tidak CrashLoopBackOff.
+      initContainers:
+        - name: wait-for-postgres
+          image: postgres:19-alpine3.24
+          command: [ "sh", "-c", "until pg_isready -h postgres -p 5432; do echo menunggu postgres; sleep 2; done" ]
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 64Mi }
       containers:
         - name: app
-          image: journal-service:1.0           # tag versi, jangan :latest
+          image: journal-service:2.0           # tag versi, jangan :latest
           imagePullPolicy: IfNotPresent        # pakai image lokal minikube
           ports:
             - name: http
@@ -34,6 +43,12 @@ spec:
             - name: APP_API_KEY
               valueFrom:
                 secretKeyRef: { name: journal-secret, key: APP_API_KEY }
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef: { name: postgres-secret, key: POSTGRES_USER }
+            - name: DB_PASS
+              valueFrom:
+                secretKeyRef: { name: postgres-secret, key: POSTGRES_PASSWORD }
           resources:
             requests: { cpu: 100m, memory: 256Mi }   # dasar penjadwalan (scheduler) & HPA
             limits: { memory: 512Mi }                # lewat batas -> OOMKilled
@@ -42,7 +57,7 @@ spec:
             httpGet: { path: /actuator/health/liveness, port: http }
             periodSeconds: 3
             failureThreshold: 40                     # maks. 120 detik untuk start
-          readinessProbe:
+          readinessProbe:                            # include db: DB putus -> Pod keluar dari Service
             httpGet: { path: /actuator/health/readiness, port: http }
             periodSeconds: 5
             failureThreshold: 2

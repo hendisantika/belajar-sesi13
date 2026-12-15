@@ -1,0 +1,47 @@
+# StatefulSet: identitas (postgres-0) & storage stabil untuk database.
+# volumeClaimTemplates -> PVC "data-postgres-0" dibuat otomatis dan TIDAK ikut terhapus saat Pod
+# di-restart atau StatefulSet dihapus -> data jurnal aman.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: accounting
+  labels: { app: postgres }
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels: { app: postgres }
+  template:
+    metadata:
+      labels: { app: postgres }
+    spec:
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: postgres
+          image: postgres:19-alpine3.24
+          envFrom:
+            - secretRef: { name: postgres-secret }
+          ports:
+            - name: postgres
+              containerPort: 5432
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 512Mi }
+          readinessProbe:
+            exec: { command: [ "sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\"" ] }
+            periodSeconds: 5
+          livenessProbe:
+            exec: { command: [ "sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\"" ] }
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          volumeMounts:
+            # PostgreSQL 18+: mount di /var/lib/postgresql (data di subfolder per versi, mis. 19/docker)
+            - name: data
+              mountPath: /var/lib/postgresql
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ ReadWriteOnce ]
+        resources:
+          requests: { storage: 2Gi }       # minikube: StorageClass "standard" (hostPath)
