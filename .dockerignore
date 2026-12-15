@@ -1,4 +1,5 @@
-target/
+target/*
+!target/extracted/
 .git/
 .idea/
 k8s/

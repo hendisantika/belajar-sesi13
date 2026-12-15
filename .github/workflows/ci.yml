@@ -47,8 +47,9 @@ jobs:
           distribution: 'temurin'
           cache: maven
 
+      # mvn bawaan runner (bukan ./mvnw): tidak perlu mengunduh distribusi Maven -> lebih tahan HTTP 429
       - name: Build & test
-        run: ./mvnw -B verify
+        run: mvn -B verify
 
       - name: Upload test reports
         if: failure()
@@ -87,13 +88,28 @@ jobs:
         with:
           cluster_name: sesi13
 
+      - name: Set up JDK 25 (cache Maven dari job build-test)
+        uses: actions/setup-java@v6
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+          cache: maven
+
+      # Jar dibuild di runner (dependency dari cache), image hanya mengemas -> tidak kena HTTP 429 Maven Central
+      - name: Package jar & extract layers
+        run: |
+          mvn -B -q package -DskipTests
+          java -Djarmode=tools -jar target/app.jar extract --layers --launcher --destination target/extracted
+
       # --provenance/--sbom=false: image satu manifest (tanpa attestation) agar `kind load` (ctr import
       # --all-platforms) tidak mencari blob yang tidak ada. postgres TIDAK di-load: image multi-platform
       # hasil `docker pull` hanya berisi satu platform -> node kind menariknya sendiri dari Docker Hub.
       - name: Build image 2.0 & 2.1 lalu muat ke kind (tanpa registry)
         run: |
-          docker build --provenance=false --sbom=false --build-arg VERSION=2.0 -t journal-service:2.0 .
-          docker build --provenance=false --sbom=false --build-arg VERSION=2.1 -t journal-service:2.1 .
+          for v in 2.0 2.1; do
+            docker build --provenance=false --sbom=false --build-arg ARTIFACT_STAGE=prebuilt \
+              --build-arg VERSION="$v" -t "journal-service:$v" .
+          done
           kind load docker-image journal-service:2.0 journal-service:2.1 --name sesi13
 
       - name: Deploy (kubectl apply -f k8s/)
@@ -181,6 +197,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Set up JDK 25 (cache Maven)
+        uses: actions/setup-java@v6
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+          cache: maven
+
+      - name: Package jar & extract layers
+        run: |
+          mvn -B -q package -DskipTests
+          java -Djarmode=tools -jar target/app.jar extract --layers --launcher --destination target/extracted
+
       - name: Build image (tag = GitHub run number)
         run: |
           IMAGE="docker.io/${DOCKERHUB_USERNAME}/${GITHUB_REPOSITORY#*/}"
@@ -188,7 +216,7 @@ jobs:
           TAG="${GITHUB_RUN_NUMBER}"
           echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
           echo "TAG=$TAG" >> "$GITHUB_ENV"
-          docker build --build-arg VERSION="$TAG" \
+          docker build --build-arg ARTIFACT_STAGE=prebuilt --build-arg VERSION="$TAG" \
             --label org.opencontainers.image.revision="$GITHUB_SHA" \
             -t "$IMAGE:$TAG" -t "$IMAGE:latest" .
 
