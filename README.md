@@ -46,6 +46,8 @@ docs/evidence/            output asli dari minikube (endpoint deployment evidenc
 | POST   | `/api/v1/chaos/readiness/accept`  | lab: readiness UP lagi                                              |
 | POST   | `/api/v1/chaos/liveness/broken`   | lab: liveness DOWN (container di-restart kubelet)                   |
 | GET    | `/actuator/health/{liveness,readiness}` | probe Kubernetes (readiness ikut cek DB)                      |
+| GET    | `/swagger-ui.html`                | Swagger UI (dokumentasi interaktif + "Try it out")                  |
+| GET    | `/v3/api-docs`                    | spesifikasi OpenAPI 3.1 (JSON); `/v3/api-docs.yaml` untuk YAML      |
 
 Endpoint chaos hanya aktif bila `APP_CHAOS_ENABLED=true`.
 
@@ -54,6 +56,20 @@ curl -X POST localhost:8082/api/v1/journals -H 'Content-Type: application/json' 
   "journalDate":"2026-12-15","description":"Pendapatan jasa",
   "lines":[{"accountCode":"1101","debit":2500000},{"accountCode":"4101","credit":2500000}]}'
 ```
+
+### Swagger UI / OpenAPI
+
+Dokumentasi API dibuat otomatis oleh [springdoc-openapi](https://springdoc.org) dari controller:
+
+| Jalankan di | Buka |
+|-------------|------|
+| lokal (`./mvnw spring-boot:run`) / `docker run -p 8082:8082` | http://localhost:8082/swagger-ui.html |
+| minikube | `kubectl -n accounting port-forward svc/journal-service 8082:80`, lalu http://localhost:8082/swagger-ui.html |
+
+- Versi di Swagger UI = `APP_VERSION`, jadi terlihat berubah saat rolling update / rollback.
+- Hanya `/api/**` yang didokumentasikan; endpoint chaos muncul hanya bila `APP_CHAOS_ENABLED=true`.
+- Ingress `accounting.local` hanya meneruskan `/api/v1`, jadi akses Swagger UI di minikube lewat port-forward.
+- Matikan Swagger UI dan `/v3/api-docs` dengan `SWAGGER_ENABLED=false` (mis. di production): keduanya jadi 404.
 
 ## Database & Flyway
 

@@ -42,6 +42,22 @@ app:
   chaos-enabled: ${APP_CHAOS_ENABLED:false}
 
 # ---------------------------------------------------------------------
+# OpenAPI / Swagger UI (springdoc):
+#   /swagger-ui.html -> UI interaktif, /v3/api-docs -> spesifikasi OpenAPI (JSON)
+#   SWAGGER_ENABLED=false untuk mematikan keduanya (mis. di production)
+# ---------------------------------------------------------------------
+springdoc:
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:true}
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:true}
+    path: /swagger-ui.html
+    operations-sorter: method
+    tags-sorter: alpha
+    display-request-duration: true
+  paths-to-match: /api/**               # hanya API aplikasi; probe actuator tidak ikut didokumentasikan
+
+# ---------------------------------------------------------------------
 # Probe Kubernetes (Actuator):
 #   /actuator/health/liveness  -> proses hidup?  gagal -> container di-restart
 #   /actuator/health/readiness -> siap terima traffic? gagal -> keluar dari endpoint Service

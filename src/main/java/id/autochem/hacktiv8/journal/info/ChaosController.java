@@ -1,5 +1,7 @@
 package id.autochem.hacktiv8.journal.info;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
@@ -30,6 +32,7 @@ import java.util.Map;
  *   <li>readiness REFUSING -> readinessProbe gagal -> Pod 0/1 Ready, dikeluarkan dari endpoint Service</li>
  * </ul>
  */
+@Tag(name = "Chaos (lab)", description = "Simulasi probe gagal; hanya aktif bila APP_CHAOS_ENABLED=true")
 @Slf4j
 @RestController
 @RequestMapping("/api/v1/chaos")
@@ -39,6 +42,7 @@ public class ChaosController {
 
     private final ApplicationEventPublisher events;
 
+    @Operation(summary = "Liveness BROKEN: kubelet akan me-restart container")
     @PostMapping("/liveness/broken")
     public Map<String, String> breakLiveness() {
         log.warn("CHAOS: liveness -> BROKEN, container akan di-restart oleh kubelet");
@@ -46,6 +50,7 @@ public class ChaosController {
         return Map.of("liveness", "BROKEN");
     }
 
+    @Operation(summary = "Readiness REFUSING_TRAFFIC: Pod keluar dari endpoint Service")
     @PostMapping("/readiness/refuse")
     public Map<String, String> refuseTraffic() {
         log.warn("CHAOS: readiness -> REFUSING_TRAFFIC, Pod keluar dari endpoint Service");
@@ -53,6 +58,7 @@ public class ChaosController {
         return Map.of("readiness", "REFUSING_TRAFFIC");
     }
 
+    @Operation(summary = "Readiness ACCEPTING_TRAFFIC: Pod menerima traffic lagi")
     @PostMapping("/readiness/accept")
     public Map<String, String> acceptTraffic() {
         AvailabilityChangeEvent.publish(events, this, ReadinessState.ACCEPTING_TRAFFIC);

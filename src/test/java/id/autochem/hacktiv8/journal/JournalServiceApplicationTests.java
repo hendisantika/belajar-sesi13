@@ -9,9 +9,11 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -82,5 +84,20 @@ class JournalServiceApplicationTests {
 
         mvc.perform(post("/api/v1/chaos/readiness/accept")).andExpect(status().isOk());
         mvc.perform(get("/actuator/health/readiness")).andExpect(status().isOk());
+    }
+
+    @Test
+    void openApiDocsDescribeApiAndSwaggerUiIsServed() throws Exception {
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.info.title").value("journal-service API"))
+                .andExpect(jsonPath("$.info.version").value("1.0"))
+                .andExpect(jsonPath("$.paths['/api/v1/journals'].post.responses['422']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/journals/{id}'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/info'].get").exists())
+                .andExpect(jsonPath("$.paths['/actuator/health']").doesNotExist());
+        mvc.perform(get("/swagger-ui/index.html"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Swagger UI")));
     }
 }

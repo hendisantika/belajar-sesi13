@@ -38,6 +38,7 @@ docker run -d --name journal-app --network journal-net -p 8082:8082 \
 curl localhost:8082/actuator/health/readiness   # {"status":"UP"} (termasuk db)
 curl localhost:8082/api/v1/info
 curl localhost:8082/api/v1/journals
+# Swagger UI: http://localhost:8082/swagger-ui.html (tersedia sejak build 15/12/26 siang; tag lama belum punya)
 
 curl -X POST localhost:8082/api/v1/journals -H 'Content-Type: application/json' -d '{
   "journalDate":"2026-12-15","description":"Pendapatan jasa",
@@ -59,6 +60,7 @@ docker rm -f journal-app journal-db && docker network rm journal-net
 | `APP_ENVIRONMENT` | `local` | ditampilkan di `/api/v1/info` |
 | `APP_API_KEY` | _(kosong)_ | contoh nilai Secret; ditampilkan ter-mask di `/api/v1/info` |
 | `APP_CHAOS_ENABLED` | `false` | aktifkan endpoint chaos untuk latihan probe |
+| `SWAGGER_ENABLED` | `true` | `false` mematikan Swagger UI dan `/v3/api-docs` |
 | `JAVA_TOOL_OPTIONS` | `-XX:+UseG1GC -XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError` | opsi JVM (heap mengikuti limit memori container) |
 
 ## Endpoint
@@ -71,6 +73,8 @@ docker rm -f journal-app journal-db && docker network rm journal-net
 | POST | `/api/v1/journals` | posting jurnal; debit dan kredit tidak seimbang -> `422` |
 | GET | `/actuator/health/liveness` | liveness probe |
 | GET | `/actuator/health/readiness` | readiness probe (ikut cek koneksi DB) |
+| GET | `/swagger-ui.html` | Swagger UI (dokumentasi interaktif) |
+| GET | `/v3/api-docs` | spesifikasi OpenAPI 3.1 (JSON) |
 | POST | `/api/v1/chaos/readiness/refuse` \| `/accept`, `/api/v1/chaos/liveness/broken` | lab probe, hanya bila `APP_CHAOS_ENABLED=true` |
 
 ## Kubernetes

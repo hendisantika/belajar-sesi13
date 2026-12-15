@@ -1,6 +1,8 @@
 package id.autochem.hacktiv8.journal.info;
 
 import id.autochem.hacktiv8.journal.config.AppProperties;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -22,6 +24,7 @@ import java.time.Instant;
  * Bukti deployment: versi (berubah saat rolling update / rollback), nama Pod (berganti-ganti saat
  * Service membagi request antar replika), dan apakah Secret sudah tersuntik (tanpa membocorkan nilainya).
  */
+@Tag(name = "Info", description = "Bukti deployment: versi, Pod, ConfigMap & Secret")
 @RestController
 @RequestMapping("/api/v1/info")
 @RequiredArgsConstructor
@@ -31,6 +34,7 @@ public class InfoController {
 
     private final AppProperties props;
 
+    @Operation(summary = "Versi, environment, nama Pod, dan status Secret (ter-mask)")
     @GetMapping
     public AppInfo info() {
         String pod = System.getenv().getOrDefault("HOSTNAME", "local");
