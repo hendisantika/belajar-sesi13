@@ -83,11 +83,11 @@ DB_URL=jdbc:postgresql://localhost:25432/journal_db ./mvnw spring-boot:run
 
 Setiap push ke `main` yang lolos CI mem-push image ke
 [hendisantika/belajar-sesi13](https://hub.docker.com/r/hendisantika/belajar-sesi13/tags):
-tag `<nomor run CI>` (mis. `12`, tidak berubah) dan `latest` (selalu yang terbaru). Isinya jar yang sama
+tag `<nomor run CI>` (mis. `14`, tidak berubah) dan `latest` (selalu yang terbaru). Isinya jar yang sama
 dengan yang lolos uji deploy di kind. `GET /api/v1/info` menampilkan nomor tag itu di field `version`.
 
 ```bash
-docker pull hendisantika/belajar-sesi13:latest      # atau tag tetap, mis. :12
+docker pull hendisantika/belajar-sesi13:latest      # atau tag tetap, mis. :14
 
 # Aplikasi butuh PostgreSQL: pakai compose.yaml, lalu jalankan image di network yang sama
 DB_HOST_PORT=25432 docker compose up -d --wait
@@ -97,7 +97,7 @@ docker run -d --rm --name journal-hub --network belajar-sesi13_default \
   hendisantika/belajar-sesi13:latest
 
 curl localhost:8082/actuator/health/readiness       # {"status":"UP"} (termasuk db)
-curl localhost:8082/api/v1/info                     # "version":"12"
+curl localhost:8082/api/v1/info                     # "version":"14" (nomor tag image)
 curl localhost:8082/api/v1/journals                 # 2 jurnal seed dari Flyway
 
 docker stop journal-hub && DB_HOST_PORT=25432 docker compose down   # data tetap di volume pgdata
@@ -107,14 +107,42 @@ Catatan:
 
 - Image **multi-arch**: `linux/amd64` dan `linux/arm64` dalam satu tag (manifest list). `docker pull` otomatis
   mengambil arsitektur laptop/node, jadi di Mac Apple Silicon jalan native tanpa emulasi. Cek isinya:
-  `docker buildx imagetools inspect hendisantika/belajar-sesi13:latest`.
+  `docker buildx imagetools inspect hendisantika/belajar-sesi13:latest`. Tag lama `11` dan `12` hanya amd64.
 - `DB_USER`/`DB_PASS` default-nya `journal`/`secret`, sama dengan `compose.yaml`. Isi `APP_API_KEY` bila
   ingin `secretConfigured: true`.
 - Di minikube, manifest tetap memakai image lokal `journal-service:<versi>`. Untuk mencoba image Docker Hub:
-  `kubectl -n accounting set image deploy/journal-service app=hendisantika/belajar-sesi13:12` (pakai tag
+  `kubectl -n accounting set image deploy/journal-service app=hendisantika/belajar-sesi13:14` (pakai tag
   tetap, jangan `latest`). Kembali ke image lokal dengan `rollout undo`.
 
 ## Step by step: Kubernetes dengan minikube
+
+**Prasyarat:** Docker Desktop berjalan dengan memori minimal ±6 GB (Settings -> Resources; minikube memakai
+4 GB), plus `kubectl` dan `minikube`:
+
+```bash
+brew install kubectl minikube        # macOS; OS lain: https://minikube.sigs.k8s.io/docs/start/
+```
+
+**Dari nol (cluster baru):**
+
+```bash
+./scripts/01-minikube-up.sh          # minikube 4 CPU / 4 GB + addon ingress & metrics-server + namespace accounting
+./scripts/02-build-image.sh 2.0      # build image journal-service:2.0 langsung di dalam minikube
+./scripts/03-deploy.sh               # kubectl apply -f k8s/: PostgreSQL (StatefulSet + PVC) lalu journal-service
+kubectl -n accounting get pods -w    # tunggu postgres-0 dan 2 Pod journal-service READY 1/1 (Ctrl+C)
+```
+
+**Melanjutkan cluster yang sudah ada** (setelah `minikube stop`): image, objek Kubernetes, dan data di PVC
+tetap tersimpan, jadi tidak perlu build/deploy ulang:
+
+```bash
+minikube start
+kubectl -n accounting get pods -w    # tunggu semua Pod READY 1/1
+```
+
+Build ulang (`02-build-image.sh <versi baru>`) dan deploy hanya bila ada perubahan kode/manifest.
+
+Rangkuman per slide:
 
 | Step | Perintah                                   | Slide |
 |------|--------------------------------------------|-------|
@@ -150,6 +178,14 @@ minikube ssh -- curl -s -H "'Host: accounting.local'" http://localhost/api/v1/in
 
 Panggil `/api/v1/info` beberapa kali: field `pod` berganti-ganti, tanda Service/Ingress membagi request ke 2 replika.
 Jumlah jurnal tetap sama dari Pod mana pun karena semua replika berbagi PostgreSQL.
+
+Cek log aplikasi dan kondisi objek:
+
+```bash
+kubectl -n accounting logs -f deploy/journal-service          # log salah satu Pod
+kubectl -n accounting logs -l app=journal-service --prefix    # log semua replika
+kubectl -n accounting get pods,svc,pvc,hpa,ingress
+```
 
 Masuk ke database:
 
