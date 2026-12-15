@@ -87,12 +87,14 @@ jobs:
         with:
           cluster_name: sesi13
 
+      # --provenance/--sbom=false: image satu manifest (tanpa attestation) agar `kind load` (ctr import
+      # --all-platforms) tidak mencari blob yang tidak ada. postgres TIDAK di-load: image multi-platform
+      # hasil `docker pull` hanya berisi satu platform -> node kind menariknya sendiri dari Docker Hub.
       - name: Build image 2.0 & 2.1 lalu muat ke kind (tanpa registry)
         run: |
-          docker build --build-arg VERSION=2.0 -t journal-service:2.0 .
-          docker build --build-arg VERSION=2.1 -t journal-service:2.1 .
-          docker pull -q postgres:19-alpine3.24
-          kind load docker-image journal-service:2.0 journal-service:2.1 postgres:19-alpine3.24 --name sesi13
+          docker build --provenance=false --sbom=false --build-arg VERSION=2.0 -t journal-service:2.0 .
+          docker build --provenance=false --sbom=false --build-arg VERSION=2.1 -t journal-service:2.1 .
+          kind load docker-image journal-service:2.0 journal-service:2.1 --name sesi13
 
       - name: Deploy (kubectl apply -f k8s/)
         run: |
