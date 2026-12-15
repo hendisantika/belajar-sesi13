@@ -212,31 +212,73 @@ jobs:
           name: app-layers
           path: target/extracted/
 
-      - name: Build image (tag = GitHub run number)
+      - name: Tentukan nama image & tag (tag = GitHub run number)
         run: |
           # upload-artifact tidak membawa folder kosong (snapshot-dependencies kosong bila tanpa SNAPSHOT)
           mkdir -p target/extracted/{dependencies,spring-boot-loader,snapshot-dependencies,application}
           IMAGE="docker.io/${DOCKERHUB_USERNAME}/${GITHUB_REPOSITORY#*/}"
           IMAGE="${IMAGE,,}"
-          TAG="${GITHUB_RUN_NUMBER}"
-          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
-          echo "TAG=$TAG" >> "$GITHUB_ENV"
-          docker build --provenance=false --sbom=false --build-arg ARTIFACT_STAGE=prebuilt --build-arg VERSION="$TAG" \
-            --label org.opencontainers.image.revision="$GITHUB_SHA" \
-            -t "$IMAGE:$TAG" -t "$IMAGE:latest" .
-
-      - name: Push ke Docker Hub
-        run: |
+          {
+            echo "IMAGE=$IMAGE"
+            echo "TAG=$GITHUB_RUN_NUMBER"
+            echo "PUSH=$([[ -n "$DOCKERHUB_TOKEN" ]] && echo true || echo false)"
+          } >> "$GITHUB_ENV"
           if [[ -z "$DOCKERHUB_TOKEN" ]]; then
-            echo "::warning title=Docker Hub::Push dilewati - secret DOCKERHUB_TOKEN belum diset (gh secret set DOCKERHUB_TOKEN)"
-            exit 0
+            echo "::warning title=Docker Hub::Push dilewati - secret DOCKERHUB_TOKEN belum diset (gh secret set DOCKERHUB_TOKEN). Image tetap dibuild untuk validasi."
           fi
-          echo "$DOCKERHUB_TOKEN" | docker login docker.io -u "$DOCKERHUB_USERNAME" --password-stdin
-          docker push "$IMAGE:$TAG"
-          docker push "$IMAGE:latest"
+
+      # Multi-arch: jar Java sama untuk semua arsitektur, hanya base image JRE yang berbeda per platform.
+      # QEMU dipakai untuk langkah RUN (addgroup/adduser) di stage runtime arm64.
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Login Docker Hub
+        if: env.PUSH == 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: docker.io
+          username: ${{ env.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build & push image multi-arch (linux/amd64, linux/arm64)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          build-args: |
+            ARTIFACT_STAGE=prebuilt
+            VERSION=${{ env.TAG }}
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+          tags: |
+            ${{ env.IMAGE }}:${{ env.TAG }}
+            ${{ env.IMAGE }}:latest
+          provenance: false   # manifest list hanya berisi 2 image, tanpa entri attestation "unknown/unknown"
+          sbom: false
+          push: ${{ env.PUSH == 'true' }}
+
+      - name: Verifikasi manifest & jalankan image tiap arsitektur
+        if: env.PUSH == 'true'
+        run: |
+          docker buildx imagetools inspect "$IMAGE:$TAG"
+          platforms=$(docker buildx imagetools inspect "$IMAGE:$TAG" --format '{{range .Manifest.Manifests}}{{.Platform.OS}}/{{.Platform.Architecture}} {{end}}')
+          echo "Platform: $platforms"
+          grep -q 'linux/amd64' <<< "$platforms"
+          grep -q 'linux/arm64' <<< "$platforms"
+          # Tarik image dari Docker Hub per platform (arm64 lewat QEMU) dan pastikan JRE + APP_VERSION benar
+          for p in linux/amd64 linux/arm64; do
+            docker run --rm --platform "$p" --entrypoint sh "$IMAGE:$TAG" \
+              -c 'echo "$(uname -m) APP_VERSION=$APP_VERSION"; java -version 2>&1 | grep -i version'
+          done
           {
             echo "### Docker Hub"
             echo "\`$IMAGE:$TAG\` dan \`:latest\` (commit \`${GITHUB_SHA::12}\`)"
+            echo
+            echo "Platform: \`$platforms\`"
             echo
             echo "Pakai di Kubernetes: \`kubectl -n accounting set image deploy/journal-service app=$IMAGE:$TAG\`"
           } >> "$GITHUB_STEP_SUMMARY"

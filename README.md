@@ -105,15 +105,14 @@ docker stop journal-hub && DB_HOST_PORT=25432 docker compose down   # data tetap
 
 Catatan:
 
-- Image dibuild di runner GitHub **linux/amd64** saja. Di Mac Apple Silicon Docker Desktop tetap
-  menjalankannya lewat emulasi (muncul `WARNING: ... platform (linux/amd64) does not match`); tambahkan
-  `--platform linux/amd64` untuk menyembunyikan warning itu. Start sedikit lebih lambat dari image lokal.
+- Image **multi-arch**: `linux/amd64` dan `linux/arm64` dalam satu tag (manifest list). `docker pull` otomatis
+  mengambil arsitektur laptop/node, jadi di Mac Apple Silicon jalan native tanpa emulasi. Cek isinya:
+  `docker buildx imagetools inspect hendisantika/belajar-sesi13:latest`.
 - `DB_USER`/`DB_PASS` default-nya `journal`/`secret`, sama dengan `compose.yaml`. Isi `APP_API_KEY` bila
   ingin `secretConfigured: true`.
 - Di minikube, manifest tetap memakai image lokal `journal-service:<versi>`. Untuk mencoba image Docker Hub:
   `kubectl -n accounting set image deploy/journal-service app=hendisantika/belajar-sesi13:12` (pakai tag
-  tetap, jangan `latest`). Di laptop arm64 node minikube belum tentu bisa menjalankan image amd64;
-  kalau Pod `CrashLoopBackOff` dengan `exec format error`, kembali ke image lokal dengan `rollout undo`.
+  tetap, jangan `latest`). Kembali ke image lokal dengan `rollout undo`.
 
 ## Step by step: Kubernetes dengan minikube
 
