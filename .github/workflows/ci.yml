@@ -1,7 +1,8 @@
 # =====================================================================
 # Sesi 13 - CI: build & test -> validasi manifest k8s/ -> uji deploy end-to-end di cluster kind
 #   (PostgreSQL StatefulSet + journal-service, rolling update & rollback, data jurnal tetap ada)
-# Tidak ada push image / deploy ke server: cluster kind hidup hanya selama job berjalan.
+#   -> push image ke Docker Hub (hanya main / manual, setelah semua lolos)
+# Tidak ada deploy ke server: cluster kind hidup hanya selama job berjalan.
 # =====================================================================
 name: CI
 
@@ -158,3 +159,49 @@ jobs:
           kubectl -n "$NS" logs -l app=journal-service --all-containers --tail=200 --prefix || true
           kubectl -n "$NS" logs statefulset/postgres --tail=100 || true
           kubectl -n "$NS" get events --sort-by=.lastTimestamp || true
+
+  # -------------------------------------------------------------------
+  # 4. Push image ke Docker Hub, hanya bila semua job di atas lolos.
+  #    Hanya push ke main & manual (bukan PR, bukan jadwal harian).
+  #    Username: repository variable DOCKERHUB_USERNAME (default hendisantika)
+  #    Token   : secret DOCKERHUB_TOKEN (Docker Hub -> Account settings -> Personal access tokens,
+  #              permission Read & Write). Belum diset -> job dilewati dengan warning.
+  #    Image   : docker.io/<username>/belajar-sesi13:<run number> dan :latest
+  # -------------------------------------------------------------------
+  push-dockerhub:
+    name: Push image ke Docker Hub
+    needs: e2e-kind
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    env:
+      DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME || 'hendisantika' }}   # username bukan rahasia -> variable
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build image (tag = GitHub run number)
+        run: |
+          IMAGE="docker.io/${DOCKERHUB_USERNAME}/${GITHUB_REPOSITORY#*/}"
+          IMAGE="${IMAGE,,}"
+          TAG="${GITHUB_RUN_NUMBER}"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          docker build --build-arg VERSION="$TAG" \
+            --label org.opencontainers.image.revision="$GITHUB_SHA" \
+            -t "$IMAGE:$TAG" -t "$IMAGE:latest" .
+
+      - name: Push ke Docker Hub
+        run: |
+          if [[ -z "$DOCKERHUB_TOKEN" ]]; then
+            echo "::warning title=Docker Hub::Push dilewati - secret DOCKERHUB_TOKEN belum diset (gh secret set DOCKERHUB_TOKEN)"
+            exit 0
+          fi
+          echo "$DOCKERHUB_TOKEN" | docker login docker.io -u "$DOCKERHUB_USERNAME" --password-stdin
+          docker push "$IMAGE:$TAG"
+          docker push "$IMAGE:latest"
+          {
+            echo "### Docker Hub"
+            echo "\`$IMAGE:$TAG\` dan \`:latest\` (commit \`${GITHUB_SHA::12}\`)"
+            echo
+            echo "Pakai di Kubernetes: \`kubectl -n accounting set image deploy/journal-service app=$IMAGE:$TAG\`"
+          } >> "$GITHUB_STEP_SUMMARY"
