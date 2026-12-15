@@ -1,0 +1,114 @@
+# =====================================================================
+# Dependabot: cek update setiap hari 05:00 Asia/Jakarta (WIB).
+# Setiap PR Dependabot dijalankan workflow CI (build & test + uji deploy kind) sebelum di-merge.
+# =====================================================================
+version: 2
+updates:
+  # Maven dependencies (pom.xml)
+  - package-ecosystem: "maven"
+    directory: "/"
+    schedule:
+      interval: "daily"
+      time: "05:00"
+      timezone: "Asia/Jakarta"
+    open-pull-requests-limit: 10
+    assignees:
+      - "hendisantika"
+    labels:
+      - "dependencies"
+      - "java"
+    commit-message:
+      prefix: "chore"
+      prefix-development: "chore"
+      include: "scope"
+    groups:
+      spring-boot:
+        patterns:
+          - "org.springframework.boot*"
+          - "org.springframework*"
+      testcontainers:
+        patterns:
+          - "org.testcontainers*"
+      maven-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+        exclude-patterns:
+          - "org.springframework*"
+          - "org.testcontainers*"
+
+  # GitHub Actions (.github/workflows)
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "daily"
+      time: "05:00"
+      timezone: "Asia/Jakarta"
+    open-pull-requests-limit: 5
+    assignees:
+      - "hendisantika"
+    labels:
+      - "dependencies"
+      - "github_actions"
+    commit-message:
+      prefix: "ci"
+      include: "scope"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+
+  # Image Docker: Dockerfile (/) dan manifest Kubernetes (/k8s: postgres StatefulSet & initContainer)
+  - package-ecosystem: "docker"
+    directories:
+      - "/"
+      - "/k8s"
+    schedule:
+      interval: "daily"
+      time: "05:00"
+      timezone: "Asia/Jakarta"
+    open-pull-requests-limit: 5
+    assignees:
+      - "hendisantika"
+    labels:
+      - "dependencies"
+      - "docker"
+    commit-message:
+      prefix: "build"
+      include: "scope"
+    groups:
+      postgres:
+        patterns:
+          - "postgres"
+    ignore:
+      # Image aplikasi sendiri (dibuild lokal ke minikube/kind), bukan dari registry
+      - dependency-name: "journal-service"
+      # Tetap di jalur Java 25 LTS
+      - dependency-name: "eclipse-temurin"
+        update-types: [ "version-update:semver-major" ]
+      # Tag maven memuat versi JDK (mis. 3.10.0-eclipse-temurin-27, non-LTS); upgrade manual bersama java.version
+      - dependency-name: "maven"
+        update-types: [ "version-update:semver-major", "version-update:semver-minor" ]
+      # Upgrade mayor PostgreSQL butuh pg_upgrade / dump-restore data di PVC -> manual, bukan PR otomatis
+      - dependency-name: "postgres"
+        update-types: [ "version-update:semver-major" ]
+
+  # Image di compose.yaml (PostgreSQL untuk dev lokal)
+  - package-ecosystem: "docker-compose"
+    directory: "/"
+    schedule:
+      interval: "daily"
+      time: "05:00"
+      timezone: "Asia/Jakarta"
+    open-pull-requests-limit: 5
+    assignees:
+      - "hendisantika"
+    labels:
+      - "dependencies"
+      - "docker"
+    commit-message:
+      prefix: "build"
+      include: "scope"
+    ignore:
+      - dependency-name: "postgres"
+        update-types: [ "version-update:semver-major" ]
