@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Cheatsheet kubectl &amp; minikube - Sesi 13</title>
+<!-- Sumber cheatsheet. Render ulang PDF: ./scripts/build-cheatsheet.sh -->
+<style>
+  @page { size: A4 landscape; margin: 9mm 9mm 10mm 9mm; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; font-size: 7.6pt; color: #1f2328; margin: 0; }
+  header { display: flex; align-items: baseline; justify-content: space-between; border-bottom: 2px solid #326ce5; padding-bottom: 3pt; margin-bottom: 5pt; }
+  header h1 { font-size: 14pt; margin: 0 12pt 0 0; color: #326ce5; white-space: nowrap; }
+  header .sub { font-size: 7.2pt; color: #57606a; text-align: right; }
+  .cols { column-count: 3; column-gap: 9pt; }
+  section { break-inside: avoid; margin-bottom: 6pt; border: 1px solid #d0d7de; border-radius: 4pt; overflow: hidden; }
+  section h2 { font-size: 8.4pt; margin: 0; padding: 2.5pt 5pt; color: #fff; background: #326ce5; }
+  section.mk h2 { background: #7b42bc; }
+  section.app h2 { background: #1a7f37; }
+  section.trouble h2 { background: #bc4c00; }
+  table { width: 100%; border-collapse: collapse; }
+  tr { display: block; padding: 2pt 5pt; border-top: 1px solid #eaeef2; }
+  tr:first-child { border-top: none; }
+  td { display: block; padding: 0; }
+  td.c { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 7pt; color: #0a3069; white-space: pre; }
+  td.d { color: #57606a; font-size: 7pt; padding-left: 8pt; }
+  section.trouble td.c { color: #bc4c00; font-weight: 600; }
+  .note { padding: 2.5pt 5pt; background: #f6f8fa; color: #57606a; font-size: 7pt; border-top: 1px solid #eaeef2; }
+  code { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 6.9pt; color: #0a3069; white-space: nowrap; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Cheatsheet kubectl &amp; minikube</h1>
+  <span class="sub">Sesi 13 &middot; namespace <code>accounting</code> &middot; contoh: <code>journal-service</code> (Deployment) &amp; <code>postgres</code> (StatefulSet)
+    &middot; tip: <code>alias k=kubectl</code>, <code>-n accounting</code> bisa dihilangkan setelah <code>set-context</code></span>
+</header>
+
+<div class="cols">
+
+<section class="mk"><h2>minikube: cluster</h2><table>
+<tr><td class="c">minikube start --driver=docker --cpus=4 --memory=4096</td><td class="d">buat/start cluster 1 node</td></tr>
+<tr><td class="c">minikube status</td><td class="d">status host, kubelet, apiserver</td></tr>
+<tr><td class="c">minikube stop</td><td class="d">matikan; data &amp; image tetap ada</td></tr>
+<tr><td class="c">minikube delete</td><td class="d">hapus cluster beserta isinya</td></tr>
+<tr><td class="c">minikube ip</td><td class="d">IP node (Ingress di Linux)</td></tr>
+<tr><td class="c">minikube ssh</td><td class="d">masuk ke node</td></tr>
+<tr><td class="c">minikube dashboard</td><td class="d">UI web cluster</td></tr>
+<tr><td class="c">minikube profile list</td><td class="d">daftar cluster (profile)</td></tr>
+<tr><td class="c">minikube kubectl -- get pods -A</td><td class="d">kubectl versi cluster tanpa instal</td></tr>
+</table></section>
+
+<section class="mk"><h2>minikube: addon</h2><table>
+<tr><td class="c">minikube addons list</td><td class="d">addon &amp; statusnya</td></tr>
+<tr><td class="c">minikube addons enable ingress</td><td class="d">NGINX Ingress Controller</td></tr>
+<tr><td class="c">minikube addons enable metrics-server</td><td class="d">wajib untuk HPA &amp; <code>kubectl top</code></td></tr>
+<tr><td class="c">minikube addons enable storage-provisioner</td><td class="d">PVC otomatis (default aktif)</td></tr>
+<tr><td class="c">minikube addons disable &lt;nama&gt;</td><td class="d">matikan addon</td></tr>
+</table></section>
+
+<section class="mk"><h2>minikube: image (tanpa registry)</h2><table>
+<tr><td class="c">minikube image build -t journal-service:2.0 \
+  --build-opt=build-arg=VERSION=2.0 .</td><td class="d">build langsung ke Docker milik minikube</td></tr>
+<tr><td class="c">eval $(minikube docker-env)
+docker build -t journal-service:2.0 .
+eval $(minikube docker-env -u)</td><td class="d">arahkan CLI docker ke minikube, lalu kembalikan</td></tr>
+<tr><td class="c">minikube image load postgres:19-alpine3.24</td><td class="d">salin image dari Docker laptop</td></tr>
+<tr><td class="c">minikube image ls | grep journal</td><td class="d">pastikan image tersedia</td></tr>
+<tr><td class="c">minikube image rm journal-service:1.0</td><td class="d">hapus image</td></tr>
+</table>
+<div class="note">Manifest: tag versi (bukan <code>:latest</code>) + <code>imagePullPolicy: IfNotPresent</code>.</div></section>
+
+<section class="mk"><h2>minikube: akses dari laptop</h2><table>
+<tr><td class="c">minikube tunnel</td><td class="d">macOS/Windows: Ingress &amp; LoadBalancer di 127.0.0.1 (terminal terpisah)</td></tr>
+<tr><td class="c">curl -H "Host: accounting.local" \
+  http://127.0.0.1/api/v1/info</td><td class="d">lewat Ingress (dengan tunnel)</td></tr>
+<tr><td class="c">curl -H "Host: accounting.local" \
+  http://$(minikube ip)/api/v1/info</td><td class="d">lewat Ingress (Linux)</td></tr>
+<tr><td class="c">minikube service journal-service \
+  -n accounting --url</td><td class="d">URL Service NodePort/LoadBalancer</td></tr>
+</table></section>
+
+<section><h2>kubectl: konteks &amp; namespace</h2><table>
+<tr><td class="c">kubectl config get-contexts</td><td class="d">daftar cluster/konteks</td></tr>
+<tr><td class="c">kubectl config use-context minikube</td><td class="d">pindah cluster</td></tr>
+<tr><td class="c">kubectl create namespace accounting</td><td class="d">buat namespace</td></tr>
+<tr><td class="c">kubectl config set-context --current \
+  --namespace=accounting</td><td class="d">namespace default konteks ini</td></tr>
+<tr><td class="c">kubectl get ns</td><td class="d">daftar namespace</td></tr>
+<tr><td class="c">kubectl cluster-info; kubectl get nodes -o wide</td><td class="d">info cluster &amp; node</td></tr>
+</table></section>
+
+<section><h2>kubectl: melihat objek</h2><table>
+<tr><td class="c">kubectl get pods -n accounting -o wide</td><td class="d">Pod + IP + node</td></tr>
+<tr><td class="c">kubectl get deploy,rs,sts,pods,svc,pvc,hpa,ingress</td><td class="d">ringkasan semua objek lab</td></tr>
+<tr><td class="c">kubectl get pods -l app=journal-service -w</td><td class="d">filter label, pantau perubahan</td></tr>
+<tr><td class="c">kubectl get pods --show-labels</td><td class="d">tampilkan label</td></tr>
+<tr><td class="c">kubectl get deploy journal-service -o yaml</td><td class="d">manifest lengkap dari cluster</td></tr>
+<tr><td class="c">kubectl get pod &lt;pod&gt; \
+  -o jsonpath='{.status.podIP}'</td><td class="d">ambil satu field</td></tr>
+<tr><td class="c">kubectl describe pod &lt;pod&gt;</td><td class="d">detail + Events (probe, pull, OOM)</td></tr>
+<tr><td class="c">kubectl get events --sort-by=.lastTimestamp</td><td class="d">kejadian terbaru</td></tr>
+<tr><td class="c">kubectl get endpointslices \
+  -l kubernetes.io/service-name=journal-service</td><td class="d">IP Pod di belakang Service</td></tr>
+<tr><td class="c">kubectl api-resources; kubectl explain deploy.spec</td><td class="d">jenis objek &amp; dokumentasi field</td></tr>
+</table></section>
+
+<section><h2>kubectl: membuat, mengubah, menghapus</h2><table>
+<tr><td class="c">kubectl apply -f k8s/</td><td class="d">buat/ubah semua manifest (deklaratif)</td></tr>
+<tr><td class="c">kubectl diff -f k8s/</td><td class="d">lihat perubahan sebelum apply</td></tr>
+<tr><td class="c">kubectl apply -f k8s/ --dry-run=server</td><td class="d">validasi di API server tanpa menyimpan</td></tr>
+<tr><td class="c">kubectl delete -f k8s/</td><td class="d">hapus objek dari manifest (PVC StatefulSet tetap ada)</td></tr>
+<tr><td class="c">kubectl delete pvc data-postgres-0</td><td class="d">hapus data PostgreSQL</td></tr>
+<tr><td class="c">kubectl edit deploy journal-service</td><td class="d">ubah langsung (tidak tercatat di Git)</td></tr>
+<tr><td class="c">kubectl create deploy demo --image=nginx \
+  --dry-run=client -o yaml &gt; demo.yaml</td><td class="d">generate manifest awal</td></tr>
+</table></section>
+
+<section><h2>kubectl: log, exec, port-forward</h2><table>
+<tr><td class="c">kubectl logs -f deploy/journal-service</td><td class="d">ikuti log aplikasi</td></tr>
+<tr><td class="c">kubectl logs &lt;pod&gt; --previous</td><td class="d">log container sebelum crash/restart</td></tr>
+<tr><td class="c">kubectl logs &lt;pod&gt; -c wait-for-postgres</td><td class="d">log initContainer</td></tr>
+<tr><td class="c">kubectl logs -l app=journal-service \
+  --all-containers --prefix --tail=50</td><td class="d">log semua replika</td></tr>
+<tr><td class="c">kubectl exec -it deploy/journal-service -- sh</td><td class="d">shell di container</td></tr>
+<tr><td class="c">kubectl exec -it postgres-0 -- \
+  psql -U journal -d journal_db</td><td class="d">masuk ke PostgreSQL</td></tr>
+<tr><td class="c">kubectl port-forward svc/journal-service 8082:80</td><td class="d">akses Service dari laptop</td></tr>
+<tr><td class="c">kubectl cp &lt;pod&gt;:/tmp/x.log ./x.log</td><td class="d">salin file dari Pod</td></tr>
+</table></section>
+
+<section class="app"><h2>Rolling update &amp; rollback</h2><table>
+<tr><td class="c">kubectl set image deploy/journal-service \
+  app=journal-service:2.1</td><td class="d">rilis versi baru (bertahap)</td></tr>
+<tr><td class="c">kubectl annotate deploy/journal-service \
+  kubernetes.io/change-cause="2.1 - fitur X" --overwrite</td><td class="d">catatan di history</td></tr>
+<tr><td class="c">kubectl rollout status deploy/journal-service</td><td class="d">tunggu sampai selesai</td></tr>
+<tr><td class="c">kubectl rollout history deploy/journal-service</td><td class="d">daftar revisi</td></tr>
+<tr><td class="c">kubectl rollout undo deploy/journal-service</td><td class="d">kembali ke revisi sebelumnya</td></tr>
+<tr><td class="c">kubectl rollout undo deploy/journal-service \
+  --to-revision=1</td><td class="d">kembali ke revisi tertentu</td></tr>
+<tr><td class="c">kubectl rollout restart deploy/journal-service</td><td class="d">ganti semua Pod (mis. setelah ubah ConfigMap)</td></tr>
+<tr><td class="c">kubectl rollout pause|resume deploy/journal-service</td><td class="d">tahan / lanjutkan rollout</td></tr>
+</table>
+<div class="note">Rollback hanya mengganti image; migrasi Flyway tidak di-undo -&gt; migrasi harus backward-compatible.</div></section>
+
+<section class="app"><h2>Scaling &amp; resource</h2><table>
+<tr><td class="c">kubectl scale deploy/journal-service --replicas=4</td><td class="d">ubah jumlah replika (HPA akan menimpa)</td></tr>
+<tr><td class="c">kubectl autoscale deploy/journal-service \
+  --min=2 --max=6 --cpu-percent=70</td><td class="d">buat HPA secara imperatif</td></tr>
+<tr><td class="c">kubectl get hpa -w</td><td class="d">pantau target CPU &amp; replika</td></tr>
+<tr><td class="c">kubectl top pods; kubectl top nodes</td><td class="d">pemakaian CPU/memori (metrics-server)</td></tr>
+<tr><td class="c">kubectl set resources deploy/journal-service \
+  --requests=cpu=100m,memory=256Mi --limits=memory=512Mi</td><td class="d">ubah requests/limits</td></tr>
+</table></section>
+
+<section class="app"><h2>ConfigMap &amp; Secret</h2><table>
+<tr><td class="c">kubectl get cm journal-config -o yaml</td><td class="d">lihat konfigurasi</td></tr>
+<tr><td class="c">kubectl create secret generic journal-secret \
+  --from-literal=APP_API_KEY=xxx \
+  --dry-run=client -o yaml | kubectl apply -f -</td><td class="d">buat/ubah Secret tanpa file</td></tr>
+<tr><td class="c">kubectl get secret postgres-secret \
+  -o jsonpath='{.data.POSTGRES_USER}' | base64 -d</td><td class="d">baca isi Secret (base64 bukan enkripsi!)</td></tr>
+<tr><td class="c">kubectl exec deploy/journal-service -- env | sort</td><td class="d">cek env yang tersuntik</td></tr>
+</table>
+<div class="note">Env dari ConfigMap/Secret hanya dibaca saat Pod start -&gt; <code>rollout restart</code> setelah mengubahnya.</div></section>
+
+<section class="app"><h2>StatefulSet, PVC &amp; database</h2><table>
+<tr><td class="c">kubectl get sts,pvc,pv</td><td class="d">StatefulSet &amp; volume</td></tr>
+<tr><td class="c">kubectl rollout status sts/postgres</td><td class="d">tunggu PostgreSQL siap</td></tr>
+<tr><td class="c">kubectl delete pod postgres-0</td><td class="d">restart; nama &amp; PVC sama, data tetap</td></tr>
+<tr><td class="c">kubectl exec postgres-0 -- psql -U journal \
+  -d journal_db -c 'SELECT * FROM flyway_schema_history'</td><td class="d">riwayat migrasi Flyway</td></tr>
+<tr><td class="c">kubectl exec postgres-0 -- pg_dump -U journal \
+  journal_db &gt; backup.sql</td><td class="d">backup ke laptop</td></tr>
+</table></section>
+
+<section class="app"><h2>Uji probe &amp; self-healing (lab)</h2><table>
+<tr><td class="c">kubectl delete pod -l app=journal-service --wait=false</td><td class="d">Pod dihapus -&gt; dibuat ulang otomatis</td></tr>
+<tr><td class="c">kubectl exec &lt;pod&gt; -c app -- wget -qO- --post-data='' \
+  http://127.0.0.1:8082/api/v1/chaos/readiness/refuse</td><td class="d">Pod 0/1 Ready, keluar dari Service</td></tr>
+<tr><td class="c">... /api/v1/chaos/liveness/broken</td><td class="d">container di-restart kubelet</td></tr>
+<tr><td class="c">kubectl wait --for=condition=Ready pod/postgres-0 \
+  --timeout=120s</td><td class="d">tunggu kondisi tertentu</td></tr>
+</table></section>
+
+<section class="trouble"><h2>Troubleshooting: gejala -&gt; cek</h2><table>
+<tr><td class="c">ImagePullBackOff</td><td class="d"><code>describe pod</code>; image belum di minikube / tag salah -&gt; <code>minikube image build/load</code></td></tr>
+<tr><td class="c">CrashLoopBackOff</td><td class="d"><code>logs --previous</code>; DB_URL/Secret salah, migrasi Flyway gagal</td></tr>
+<tr><td class="c">Pending</td><td class="d"><code>describe pod</code>; resource node kurang / PVC belum Bound</td></tr>
+<tr><td class="c">Init:0/1</td><td class="d"><code>logs &lt;pod&gt; -c wait-for-postgres</code>; PostgreSQL belum Ready</td></tr>
+<tr><td class="c">OOMKilled</td><td class="d"><code>describe</code> -&gt; Last State; naikkan limits.memory</td></tr>
+<tr><td class="c">Running tapi 0/1</td><td class="d"><code>describe</code> -&gt; Readiness probe; DB putus / start lambat</td></tr>
+<tr><td class="c">503 dari Ingress</td><td class="d"><code>get endpointslices</code>; tidak ada Pod Ready / selector salah</td></tr>
+<tr><td class="c">HPA cpu: &lt;unknown&gt;</td><td class="d">metrics-server belum siap / <code>requests.cpu</code> kosong</td></tr>
+<tr><td class="c">CreateContainerConfigError</td><td class="d">ConfigMap/Secret/key yang dirujuk tidak ada</td></tr>
+</table></section>
+
+<section class="app"><h2>Alur lab Sesi 13 (repo ini)</h2><table>
+<tr><td class="c">./scripts/01-minikube-up.sh</td><td class="d">cluster + addon + namespace</td></tr>
+<tr><td class="c">./scripts/02-build-image.sh 2.0
+./scripts/02-build-image.sh 2.1</td><td class="d">image ke minikube</td></tr>
+<tr><td class="c">./scripts/03-deploy.sh</td><td class="d">PostgreSQL + journal-service</td></tr>
+<tr><td class="c">./scripts/04-rollout-demo.sh</td><td class="d">self-healing, update, rollback</td></tr>
+<tr><td class="c">./scripts/05-probe-demo.sh</td><td class="d">readiness &amp; liveness gagal</td></tr>
+<tr><td class="c">./scripts/06-data-persistence-demo.sh</td><td class="d">restart postgres, data tetap</td></tr>
+</table></section>
+
+</div>
+</body>
+</html>

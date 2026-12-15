@@ -174,6 +174,10 @@ Versi lama juga mengabaikan migrasi "masa depan" di `flyway_schema_history`
 
 ## kubectl cheat sheet
 
+Versi lengkap (kubectl + minikube, 2 halaman A4) untuk dicetak:
+[docs/k8s-minikube-cheatsheet.pdf](docs/k8s-minikube-cheatsheet.pdf). Sumbernya
+`docs/cheatsheet/k8s-minikube-cheatsheet.html`; render ulang PDF dengan `./scripts/build-cheatsheet.sh`.
+
 ```bash
 kubectl get statefulset,deploy,rs,pods,svc,pvc,hpa,ingress -n accounting
 kubectl describe pod -l app=journal-service
