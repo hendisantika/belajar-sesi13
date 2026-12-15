@@ -8,7 +8,7 @@ Deliverable Sesi 13: *hybrid-cloud/messaging design note*.
 |--------------------------------|-----------------------------------------------------------------|
 | Deployment, Service, ConfigMap, Secret, probes, requests/limits | **Dijalankan** di minikube (`k8s/`, `docs/evidence/`) |
 | HPA, Ingress, rolling update, rollback | **Dijalankan** di minikube                                 |
-| Database (PostgreSQL + PVC, Flyway) | **Belum**: data jurnal in-memory, hilang saat Pod diganti  |
+| Database (PostgreSQL StatefulSet + PVC, Flyway) | **Dijalankan**: data jurnal bertahan saat rollout, rollback & restart |
 | Kafka / RabbitMQ, report-service    | **Desain saja** (bagian 1)                                 |
 | Hybrid cloud (VPN, replica, DR)     | **Desain saja** (bagian 2)                                 |
 | Gateway + rate limit (Redis)        | **Desain saja**: Ingress NGINX langsung ke journal-service |
@@ -135,8 +135,7 @@ flowchart LR
 ### Prinsip yang membuat hybrid mudah
 
 1. **Aplikasi stateless**: tanpa session lokal (JWT), tanpa file lokal. Pod bisa jalan di sisi mana pun.
-   Versi demo ini *belum* stateless untuk data jurnal (in-memory). Itulah alasan langkah berikutnya
-   adalah PostgreSQL.
+   Di repo ini journal-service sudah stateless: data jurnal di PostgreSQL, Pod aplikasi bisa diganti kapan saja.
 2. **Konfigurasi per lokasi** lewat ConfigMap/Secret (`APP_ENVIRONMENT`, `DB_URL`, ...), bukan rebuild image.
 3. **Klasifikasi data** menentukan apa yang boleh ke cloud (mis. data jurnal mentah tetap on-prem, laporan
    agregat boleh di cloud).

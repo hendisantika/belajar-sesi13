@@ -2,9 +2,9 @@
 
 **Sesi 13 - Kubernetes, Messaging & Hybrid-Cloud Deployment** (Spring Boot Training, Modul 03)
 
-Versi belajar yang sengaja disederhanakan: **satu service (`journal-service`) tanpa database**. Data jurnal disimpan
-in-memory, jadi kita bisa fokus ke Kubernetes: Deployment, Service, ConfigMap, Secret, probes, resource
-requests/limits, HPA, Ingress, rolling update, dan rollback.
+Versi belajar yang sengaja disederhanakan: **satu service (`journal-service`) + PostgreSQL**. Fokusnya
+Kubernetes: Deployment, StatefulSet + PVC, Service, ConfigMap, Secret, probes, resource requests/limits, HPA,
+Ingress, rolling update, dan rollback **tanpa mengubah data jurnal**. Skema database dikelola **Flyway**.
 
 Messaging (Kafka) dan hybrid cloud dibahas sebagai **catatan desain**: lihat
 [docs/design-note-messaging-hybrid-cloud.md](docs/design-note-messaging-hybrid-cloud.md).
@@ -12,16 +12,20 @@ Messaging (Kafka) dan hybrid cloud dibahas sebagai **catatan desain**: lihat
 ## Isi repository
 
 ```
-src/                      journal-service (Spring Boot 4.2, Java 25), port 8082
+src/                      journal-service (Spring Boot 4.2, Java 25, JPA), port 8082
+src/main/resources/db/migration/   migrasi Flyway: Vx_DDMMYYYY_HHMM__deskripsi.sql
+compose.yaml              PostgreSQL untuk dev lokal (bukan untuk Kubernetes)
 Dockerfile                multi-stage, JRE non-root, VERSION -> APP_VERSION
 k8s/
-  00-namespace.yaml       namespace accounting
-  journal-config.yaml     ConfigMap journal-config + Secret journal-secret
-  journal-deployment.yaml Deployment 2 replika, probes, requests/limits, RollingUpdate
-  journal-service.yaml    Service ClusterIP :80 -> :8082
-  journal-hpa.yaml        HPA 2-6 replika, CPU 70%
-  ingress.yaml            accounting.local/api/v1 -> journal-service
-scripts/                  01..05: minikube, build image, deploy, rollout/rollback, probe demo
+  00-namespace.yaml           namespace accounting
+  journal-config.yaml         ConfigMap journal-config (DB_URL, ...) + Secret journal-secret
+  journal-deployment.yaml     Deployment 2 replika, initContainer tunggu DB, probes, requests/limits
+  journal-service.yaml        Service ClusterIP :80 -> :8082
+  journal-hpa.yaml            HPA 2-6 replika, CPU 70%
+  ingress.yaml                accounting.local/api/v1 -> journal-service
+  postgres-secret-service.yaml Secret postgres-secret + headless Service postgres
+  postgres-statefulset.yaml   StatefulSet postgres + PVC 2Gi (volumeClaimTemplates)
+scripts/                  01..06: minikube, build image, deploy, rollout/rollback, probe, data persisten
 docs/evidence/            output asli dari minikube (endpoint deployment evidence)
 ```
 
@@ -30,13 +34,13 @@ docs/evidence/            output asli dari minikube (endpoint deployment evidenc
 | Method | Path                              | Keterangan                                                          |
 |--------|-----------------------------------|---------------------------------------------------------------------|
 | GET    | `/api/v1/info`                    | versi, environment (ConfigMap), nama Pod, Secret terpasang (masked) |
-| GET    | `/api/v1/journals`                | daftar jurnal (2 data contoh dimuat saat start)                     |
+| GET    | `/api/v1/journals`                | daftar jurnal (2 data contoh dari Flyway V2)                        |
 | GET    | `/api/v1/journals/{id}`           | detail jurnal                                                       |
 | POST   | `/api/v1/journals`                | posting jurnal; tidak seimbang -> 422                               |
 | POST   | `/api/v1/chaos/readiness/refuse`  | lab: readiness DOWN (Pod keluar dari Service)                       |
 | POST   | `/api/v1/chaos/readiness/accept`  | lab: readiness UP lagi                                              |
 | POST   | `/api/v1/chaos/liveness/broken`   | lab: liveness DOWN (container di-restart kubelet)                   |
-| GET    | `/actuator/health/{liveness,readiness}` | probe Kubernetes                                              |
+| GET    | `/actuator/health/{liveness,readiness}` | probe Kubernetes (readiness ikut cek DB)                      |
 
 Endpoint chaos hanya aktif bila `APP_CHAOS_ENABLED=true`.
 
@@ -46,12 +50,28 @@ curl -X POST localhost:8082/api/v1/journals -H 'Content-Type: application/json' 
   "lines":[{"accountCode":"1101","debit":2500000},{"accountCode":"4101","credit":2500000}]}'
 ```
 
+## Database & Flyway
+
+- Skema dan data contoh dibuat oleh migrasi Flyway di `src/main/resources/db/migration`, dengan format nama
+  **`Vx_DDMMYYYY_HHMM__deskripsi.sql`**, mis. `V1_15122026_0930__create_journal_tables.sql`.
+  Flyway membacanya sebagai versi `1.15122026.0930`.
+- Hibernate hanya **memvalidasi** skema (`ddl-auto: validate`), tidak pernah mengubahnya.
+- Migrasi yang sudah di-commit/di-deploy **jangan diubah**: buat file migrasi baru.
+- Beberapa replika start bersamaan aman: Flyway memakai lock di database, jadi hanya satu Pod yang
+  menjalankan migrasi (lihat [docs/evidence/01-deploy.txt](docs/evidence/01-deploy.txt)).
+- Readiness probe ikut mengecek DB: PostgreSQL tidak terjangkau berarti Pod `0/1` dan tidak menerima traffic.
+
 ## Jalankan lokal (tanpa Kubernetes)
 
 ```bash
-./mvnw test
+./mvnw test                      # butuh Docker: PostgreSQL asli via Testcontainers
+docker compose up -d             # PostgreSQL lokal (journal_db / journal / secret)
 ./mvnw spring-boot:run
 curl localhost:8082/api/v1/info
+
+# Port 5432 sudah dipakai PostgreSQL lain di laptop:
+DB_HOST_PORT=25432 docker compose up -d
+DB_URL=jdbc:postgresql://localhost:25432/journal_db ./mvnw spring-boot:run
 ```
 
 ## Step by step: Kubernetes dengan minikube
@@ -60,13 +80,15 @@ curl localhost:8082/api/v1/info
 |------|--------------------------------------------|-------|
 | 1    | instal `kubectl` & `minikube`              | 12    |
 | 2    | `./scripts/01-minikube-up.sh`              | 13    |
-| 3    | `./scripts/02-build-image.sh 1.0` dan `./scripts/02-build-image.sh 1.1` | 14 |
-| 6-8  | `./scripts/03-deploy.sh`                   | 17-19 |
+| 3    | `./scripts/02-build-image.sh 2.0` dan `./scripts/02-build-image.sh 2.1` | 14 |
+| 4-8  | `./scripts/03-deploy.sh` (PostgreSQL + journal-service sekaligus) | 15-19 |
 | 9    | akses lewat Ingress (lihat di bawah)       | 20    |
 | 10   | `./scripts/04-rollout-demo.sh`             | 21    |
 | +    | `./scripts/05-probe-demo.sh`               | 11-12 |
+| +    | `./scripts/06-data-persistence-demo.sh`    | 15-16 |
 
-Step 4-5 (PostgreSQL StatefulSet + PVC) **sengaja dilewati** di versi ini karena belum memakai database.
+Urutan start tidak dijamin Kubernetes (tidak ada `depends_on`), jadi Deployment journal-service punya
+**initContainer `wait-for-postgres`** yang menunggu `pg_isready` sebelum aplikasi (dan Flyway) dijalankan.
 
 `01-minikube-up.sh` memakai `--memory=4096` (bukan 8192 seperti di slide) agar muat di Docker Desktop 8 GB.
 Ubah dengan `MINIKUBE_MEMORY=8192 ./scripts/01-minikube-up.sh`.
@@ -87,14 +109,22 @@ minikube ssh -- curl -s -H "'Host: accounting.local'" http://localhost/api/v1/in
 ```
 
 Panggil `/api/v1/info` beberapa kali: field `pod` berganti-ganti, tanda Service/Ingress membagi request ke 2 replika.
+Jumlah jurnal tetap sama dari Pod mana pun karena semua replika berbagi PostgreSQL.
+
+Masuk ke database:
+
+```bash
+kubectl -n accounting exec -it postgres-0 -- psql -U journal -d journal_db -c '\dt'
+kubectl -n accounting exec postgres-0 -- psql -U journal -d journal_db -c 'SELECT * FROM flyway_schema_history'
+```
 
 ## Rolling update & rollback
 
 ```bash
-kubectl -n accounting set image deploy/journal-service app=journal-service:1.1
+kubectl -n accounting set image deploy/journal-service app=journal-service:2.1
 kubectl -n accounting rollout status deploy/journal-service
 kubectl -n accounting rollout history deploy/journal-service
-kubectl -n accounting rollout undo deploy/journal-service      # kembali ke 1.0
+kubectl -n accounting rollout undo deploy/journal-service      # kembali ke 2.0
 ```
 
 Cara kerja rollback:
@@ -107,13 +137,24 @@ Cara kerja rollback:
 4. Bila Pod versi baru tidak pernah Ready, rollout berhenti dan Pod lama tetap melayani.
    Tinggal jalankan `rollout undo`.
 
-**Data jurnal:** di versi ini data in-memory, jadi jurnal hasil POST **hilang** saat Pod diganti (update,
-rollback, restart), dan tiap replika punya datanya sendiri. Keterbatasan ini sengaja diperlihatkan: agar
-rolling update/rollback "tanpa mengubah data jurnal", data harus tinggal di luar Pod (PostgreSQL + PVC), dan
-migrasi skema harus backward-compatible (expand dulu, contract belakangan) supaya image lama tetap jalan
-setelah rollback. Itu langkah berikutnya.
+**Data jurnal aman:** data tinggal di PostgreSQL dengan PVC `data-postgres-0`, bukan di Pod aplikasi. Jurnal yang
+diposting sebelum update tetap ada setelah self-healing, rolling update 2.0 -> 2.1, rollback ke 2.0, dan
+bahkan setelah Pod `postgres-0` dihapus. Buktinya ada di
+[03-rollout-rollback.txt](docs/evidence/03-rollout-rollback.txt) dan
+[06-data-persistence.txt](docs/evidence/06-data-persistence.txt).
 
-Bukti hasil jalan di minikube: [docs/evidence/03-rollout-rollback.txt](docs/evidence/03-rollout-rollback.txt).
+**Rollback & migrasi Flyway.** `rollout undo` hanya mengganti image; **migrasi yang sudah jalan tidak
+di-undo**. Karena itu setiap migrasi harus *backward-compatible* agar image lama tetap jalan di atas skema baru:
+
+| Boleh langsung (expand)                         | Harus bertahap (contract di rilis berikutnya)            |
+|-------------------------------------------------|----------------------------------------------------------|
+| tambah tabel / kolom **nullable** / index       | hapus atau rename kolom/tabel                            |
+| tambah kolom dengan DEFAULT                     | ubah tipe kolom, tambah NOT NULL pada kolom yang ada     |
+
+Contoh rename `description` -> `memo`: (1) rilis N tambah kolom `memo` dan tulis ke dua kolom,
+(2) rilis N+1 baca dari `memo`, (3) rilis N+2 baru hapus `description`. Setiap langkah aman di-rollback.
+Versi lama juga mengabaikan migrasi "masa depan" di `flyway_schema_history`
+(`spring.flyway.ignore-migration-patterns: "*:future"`), jadi tidak gagal start setelah rollback.
 
 ## Troubleshooting
 
@@ -126,16 +167,20 @@ Bukti hasil jalan di minikube: [docs/evidence/03-rollout-rollback.txt](docs/evid
 | Running tapi `0/1`     | `describe` -> Readiness probe               | probe gagal / start lambat                                    |
 | 503 dari Ingress       | `kubectl get endpointslices`                | tidak ada Pod Ready, atau selector label/port tidak cocok     |
 | HPA `cpu: <unknown>`   | `kubectl top pods`                          | metrics-server belum siap (tunggu ±1 menit) / `requests.cpu` kosong |
+| `Init:0/1` lama        | `kubectl logs <pod> -c wait-for-postgres`   | PostgreSQL belum Ready: cek `kubectl get pods,pvc`            |
+| PVC `Pending`          | `kubectl describe pvc`                      | StorageClass tidak ada: `minikube addons enable storage-provisioner` |
+| `CrashLoopBackOff` + log Flyway | `kubectl logs --previous`          | migrasi gagal / checksum berubah (file migrasi lama diedit): kembalikan file, buat migrasi baru |
+| `password authentication failed` | `kubectl get secret postgres-secret -o yaml` | password di Secret diubah setelah volume dibuat: PostgreSQL hanya memakai `POSTGRES_PASSWORD` saat inisialisasi pertama |
 
 ## kubectl cheat sheet
 
 ```bash
-kubectl get deploy,rs,pods,svc,hpa,ingress -n accounting
+kubectl get statefulset,deploy,rs,pods,svc,pvc,hpa,ingress -n accounting
 kubectl describe pod -l app=journal-service
 kubectl logs -f deploy/journal-service
 kubectl get events -w
 kubectl exec -it deploy/journal-service -- sh
-kubectl scale deploy/journal-service --replicas=4        # sementara; HPA tetap memegang kendali
+kubectl scale deploy/journal-service --replicas=4        # sementara; HPA langsung mengembalikan ke minReplicas
 kubectl top pods
 kubectl config set-context --current --namespace=accounting
 ```
@@ -144,5 +189,7 @@ kubectl config set-context --current --namespace=accounting
 
 ```bash
 kubectl delete -f k8s/
+# PVC dari volumeClaimTemplates TIDAK ikut terhapus (sengaja, agar data aman). Hapus data jurnal:
+kubectl -n accounting delete pvc data-postgres-0
 minikube stop        # atau: minikube delete
 ```
