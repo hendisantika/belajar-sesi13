@@ -13,7 +13,7 @@
 ARG ARTIFACT_STAGE=build
 
 # ---- build stage ----
-FROM maven:3.10.0-eclipse-temurin-25 AS build
+FROM maven:3.10.0-eclipse-temurin-27 AS build
 WORKDIR /src
 COPY pom.xml .
 RUN --mount=type=cache,target=/root/.m2 mvn -q -B dependency:go-offline
